@@ -61,6 +61,8 @@ def test_engine_consistency_uses_only_the_three_repetitions(monkeypatch):
     step = ResearchEngine(SequenceBackend())._measure_step("sintesis", "context identik")
     assert captured == {"stage": "sintesis", "runs": ["repeat-a", "repeat-b", "repeat-c"]}
     assert step["n_calls"] == 5
+    assert step["output"] == "original"
+    assert step["repetitions"] == ["repeat-a", "repeat-b", "repeat-c"]
 
 def test_engine_records_repetition_outputs():
     eng = ResearchEngine(backend=MockBackend())

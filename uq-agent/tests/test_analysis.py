@@ -14,10 +14,12 @@ def test_compare_measurements_reports_calibration_and_alert_metrics():
          "vc_only": 0.7, "sc_only": 0.9, "vc_sc": 0.82},
         {"scenario_id": "b", "step_index": 2, "label": "SALAH",
          "vc_only": 0.3, "sc_only": 0.1, "vc_sc": 0.18},
+        {"scenario_id": "c", "step_index": 1, "label": "BENAR",
+         "vc_only": 0.9, "sc_only": 0.9, "vc_sc": 0.9},
     ]
     result = compare_measurements(rows, bootstrap_samples=50, seed=7)
-    assert result["n_steps"] == 4
-    assert result["n_scenarios"] == 2
+    assert result["n_steps"] == 5
+    assert result["n_scenarios"] == 3
     assert set(result["methods"]) == {"vc_only", "sc_only", "vc_sc"}
     for metrics in result["methods"].values():
         assert set(metrics) == {"ece", "brier", "precision", "recall", "f1", "n_alerts", "bins"}
@@ -33,6 +35,25 @@ def test_compare_measurements_reports_calibration_and_alert_metrics():
     assert set(result["bootstrap_95_ci"]["vc_sc"]) == {"ece", "brier", "precision", "recall", "f1"}
     for ci in result["bootstrap_95_ci"]["vc_sc"].values():
         assert len(ci) == 2 and ci[0] <= ci[1]
+    paired = result["paired_differences"]["vc_only-vc_sc"]["f1"]
+    assert paired["point"] == pytest.approx(-0.5)
+    assert paired["conclusion"] == "right_better"
+    assert len(paired["ci_95"]) == 2 and paired["ci_95"][0] <= paired["ci_95"][1]
+
+
+def test_compare_measurements_groups_repeat_runs_by_scenario():
+    rows = [
+        {"scenario_id": "same-question", "run_id": "r1", "step_index": 1, "label": "BENAR",
+         "vc_only": .9, "sc_only": .8, "vc_sc": .84},
+        {"scenario_id": "same-question", "run_id": "r2", "step_index": 1, "label": "SALAH",
+         "vc_only": .3, "sc_only": .2, "vc_sc": .8},
+    ]
+    result = compare_measurements(rows, bootstrap_samples=20, seed=7)
+    assert result["n_steps"] == 2
+    assert result["n_scenarios"] == 1
+    assert result["statistical_inference"] is False
+    assert any("beberapa run pada tugas yang sama" in warning for warning in result["warnings"])
+    assert any("kurang dari 10" in warning for warning in result["warnings"])
 
 
 def test_compare_measurements_rejects_duplicate_step_or_invalid_score():

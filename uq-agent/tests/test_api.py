@@ -31,6 +31,16 @@ def test_run_scenario_returns_trace_without_persistence(client):
     assert not hasattr(main, "DATA_DIR")
 
 
+def test_each_run_independent_scenario_id_without_caller_id(client):
+    from app.engine import ResearchEngine, MockBackend
+    question = "Apa hubungan X dengan Y?"
+    engine = ResearchEngine(backend=MockBackend())
+    first = engine.run_scenario(question, scenario_id=None)
+    second = engine.run_scenario(question, scenario_id=None)
+    assert first["run_id"] != second["run_id"]
+    assert first["scenario_id"] == second["scenario_id"]
+
+
 def test_list_runs_endpoint_removed(client):
     """v1.2: endpoint riwayat server dihapus — riwayat pindah ke localStorage."""
     client.post("/api/run", json={"scenario": "skenario A"})
@@ -48,18 +58,36 @@ def test_empty_scenario_rejected(client):
 
 def test_compare_endpoint_returns_metrics_without_server_storage(client):
     payload = {"rows": [
-        {"scenario_id": "a", "step_index": 1, "label": "BENAR", "vc_only": .9, "sc_only": .8, "vc_sc": .84},
-        {"scenario_id": "a", "step_index": 2, "label": "SALAH", "vc_only": .3, "sc_only": .2, "vc_sc": .24},
+        {"scenario_id": "a", "run_id": "run-a", "step_index": 1, "label": "BENAR", "vc_only": .9, "sc_only": .8, "vc_sc": .84},
+        {"scenario_id": "a", "run_id": "run-b", "step_index": 1, "label": "SALAH", "vc_only": .3, "sc_only": .2, "vc_sc": .8},
     ], "bootstrap_samples": 20}
     response = client.post("/api/compare", json=payload)
     assert response.status_code == 200
     result = response.json()
     assert set(result["methods"]) == {"vc_only", "sc_only", "vc_sc"}
     assert result["bootstrap_unit"] == "scenario_id"
+    assert result["statistical_inference"] is False
+    assert result["warnings"]
+    assert result["n_steps"] == 2
+    assert result["n_scenarios"] == 1
+    assert "vc_only-vc_sc" in result["paired_differences"]
+    assert set(result["paired_differences"]["vc_only-vc_sc"]) == {"ece", "brier", "precision", "recall", "f1"}
 
 
 def test_compare_endpoint_rejects_bad_rows(client):
     assert client.post("/api/compare", json={"rows": []}).status_code == 422
+
+
+def test_index_contains_manual_labels_and_comparison_workflow(client):
+    html = client.get("/").text
+    assert "ground_truth" in html
+    assert "compareMeasurements" in html
+    assert "Analisis 3 pengukuran" in html
+    assert "validateComparisonRows" in html
+    assert "Paired ΔF1" in html
+    assert "bootstrap per pertanyaan" in html
+    assert "PERLU DICEK" in html
+    assert "PRIORITAS DICEK" in html
 
 
 def test_index_serves_light_chat_ui(client):

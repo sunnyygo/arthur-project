@@ -27,7 +27,7 @@ from app.uq import (
     score_variants,
 )
 
-N_REPEAT = 3        # 1 keluaran dinilai + 3 pengulangan SC + 1 elisitasi VC
+N_REPEAT = 3        # 3 pengulangan SC dibandingkan satu sama lain; keluaran asli terpisah
 TEMPERATURE = 0.7   # wajib > 0; nilai ini variabel eksperimen, dicatat di Bab III
 
 
@@ -164,8 +164,8 @@ class ResearchEngine:
 
     # ----- pengukuran UQ pada satu tahap: penyadap pasif -----
     def _measure_step(self, stage: str, context: str) -> dict:
-        output = self._call_stage(stage, context)          # 1 pemanggilan asli
-        reps = [self._call_stage(stage, context) for _ in range(N_REPEAT)]  # 3 pengulangan konteks identik
+        output = self._call_stage(stage, context)          # keluaran asli untuk dinilai/di-label
+        reps = [self._call_stage(stage, context) for _ in range(N_REPEAT)]  # tepat 3 keluaran SC
         vc_raw = self._ask_confidence(output)
         vc, parse_ok = verbalized_confidence_with_status(vc_raw)
         cons = consistency_for_stage(stage, self._normalize_runs(stage, reps))

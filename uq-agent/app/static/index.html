@@ -234,6 +234,12 @@
   .measurement-table th, .measurement-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
   .measurement-table th { color: var(--muted); font-weight: 600; }
   .measurement-table .badge { font-size: .66rem; }
+  .label-select { font: inherit; font-size: .72rem; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 3px 5px; }
+  .compare-panel { max-width: 820px; margin: 0 auto; padding: 0 24px 12px; }
+  .compare-result { margin: 8px 24px 14px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--panel); overflow-x: auto; }
+  .compare-result table { width: 100%; border-collapse: collapse; font-size: .78rem; }
+  .compare-result th, .compare-result td { padding: 7px; border-bottom: 1px solid var(--border); text-align: left; }
+  .compare-note { color: var(--muted); font-size: .76rem; margin-top: 8px; }
   details { margin-top: 10px; }
   summary { cursor: pointer; color: var(--accent); font-size: .82rem; transition: opacity .15s ease; }
   summary:hover { opacity: .75; }
@@ -352,6 +358,10 @@
     </div>
 
     <div class="status" id="status"></div>
+    <section class="compare-panel" aria-label="Perbandingan pengukuran">
+      <button class="btn-export" onclick="compareMeasurements()">Analisis 3 pengukuran (ECE · Brier · Precision · Recall · F1)</button>
+      <div class="compare-result" id="compareResult" hidden></div>
+    </section>
     <div class="composer-wrap">
       <div class="composer">
         <textarea id="scenario" rows="1" placeholder="Tulis pertanyaan riset akademik…"></textarea>
@@ -380,6 +390,7 @@ const STAGE_LABEL = { pencarian: '1. Pencarian Sumber', ekstraksi: '2. Ekstraksi
 
 function esc(s) { return (s ?? '').toString().replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]); }
 function colorFor(score) { return score >= 0.75 ? 'var(--ok)' : score >= 0.50 ? 'var(--warn)' : 'var(--bad)'; }
+function alertLabel(score) { return score >= 0.75 ? 'OK' : score >= 0.50 ? 'PERLU DICEK' : 'PRIORITAS DICEK'; }
 function badgeClass(alert) { return alert.startsWith('OK') ? 'OK' : alert.startsWith('PERLU') ? 'PERLU' : 'TIDAK'; }
 function fmtTime(ts) {
   if (!ts) return '-';
@@ -388,6 +399,18 @@ function fmtTime(ts) {
 
 /* ===== penyimpanan lokal (localStorage browser, bukan server) ===== */
 const LS_KEY = 'uq_agent_history_v1';
+const GT_KEY = 'uq_agent_ground_truth_v1';
+function loadGroundTruth() { try { return JSON.parse(localStorage.getItem(GT_KEY) || '{}'); } catch { return {}; } }
+function getGroundTruth(runId, stepIndex) { return loadGroundTruth()[`${runId}:${stepIndex}`] || ''; }
+function setGroundTruth(runId, stepIndex, label) {
+  const labels = loadGroundTruth();
+  const key = `${runId}:${stepIndex}`;
+  if (label) labels[key] = label; else delete labels[key];
+  try { localStorage.setItem(GT_KEY, JSON.stringify(labels)); } catch {}
+  const result = document.getElementById('compareResult');
+  if (result && !result.hidden) result.hidden = true;
+  document.getElementById('status').textContent = label ? `Label ${label} tersimpan lokal untuk langkah ${stepIndex}.` : `Label langkah ${stepIndex} dihapus.`;
+}
 function loadLocal() { try { return JSON.parse(localStorage.getItem(LS_KEY) || '[]'); } catch { return []; } }
 function saveLocal(runs) { try { localStorage.setItem(LS_KEY, JSON.stringify(runs.slice(0, 50))); } catch {} }
 function pushLocal(trace) {
@@ -634,12 +657,18 @@ function addAgentMsg(t) {
         const labels = { vc_only: 'VC saja', sc_only: 'SC saja', vc_sc: 'VC + SC' };
         const rows = Object.entries(labels).map(([key, label]) => {
           const item = measures[key] || { score: s.score, alert: s.alert };
-          return `<tr><td>${label}</td><td>${(item.score * 100).toFixed(1)}%</td><td><span class="badge ${badgeClass(item.alert)}">${esc(item.alert)}</span></td></tr>`;
+          return `<tr><td>${label}</td><td>${(item.score * 100).toFixed(1)}%</td><td><span class="badge ${badgeClass(alertLabel(item.score))}">${esc(alertLabel(item.score))}</span></td></tr>`;
         }).join('');
+        const groundTruth = getGroundTruth(t.run_id, i + 1);
         return `
         <div class="step anim-in-${Math.min(i + 1, 4)}">
           <div class="step-head">
             <span class="step-name">${STAGE_LABEL[s.stage] || esc(s.stage)}</span>
+            <label class="scores">Ground truth:
+              <select class="label-select" aria-label="Label ${esc(STAGE_LABEL[s.stage] || s.stage)}" onchange="setGroundTruth('${esc(t.run_id)}', ${i + 1}, this.value)">
+                <option value="">Belum dinilai</option><option value="BENAR" ${groundTruth === 'BENAR' ? 'selected' : ''}>BENAR</option><option value="SALAH" ${groundTruth === 'SALAH' ? 'selected' : ''}>SALAH</option>
+              </select>
+            </label>
             <span class="badge ${badgeClass(s.alert)}">VC + SC · ${esc(s.alert)} · ${(s.score * 100).toFixed(0)}%</span>
           </div>
           <div class="measurement-table-wrap"><table class="measurement-table"><thead><tr><th>Pengukuran</th><th>Skor</th><th>Peringatan</th></tr></thead><tbody>${rows}</tbody></table></div>
@@ -713,14 +742,90 @@ async function runScenario(scenario) {
   }
 }
 
+const MEASUREMENT_ROW_FIELDS = new Set(['scenario_id', 'run_id', 'stage', 'step_index', 'label', 'vc_only', 'sc_only', 'vc_sc']);
+function validateComparisonRows(rows) {
+  const keys = new Set();
+  for (const [index, row] of rows.entries()) {
+    for (const field of MEASUREMENT_ROW_FIELDS) {
+      if (row[field] == null || row[field] === '') throw new Error(`Baris ${index + 1}: ${field} wajib ada.`);
+    }
+    if (!['BENAR', 'SALAH'].includes(row.label)) throw new Error(`Baris ${index + 1}: label harus BENAR/SALAH.`);
+    if ([row.vc_only, row.sc_only, row.vc_sc].some(value => !Number.isFinite(Number(value)) || Number(value) < 0 || Number(value) > 1)) throw new Error(`Baris ${index + 1}: skor harus berada pada 0–1.`);
+    const key = `${row.scenario_id}|${row.run_id || ''}|${row.step_index}`;
+    if (keys.has(key)) throw new Error(`Pasangan tugas/run/langkah duplikat di baris ${index + 1}.`);
+    keys.add(key);
+  }
+}
+
+function compareMeasurements() {
+  const rows = [];
+  const labels = loadGroundTruth();
+  for (const run of loadLocal()) {
+    for (const [index, step] of (run.trace?.steps || []).entries()) {
+      const stepIndex = step.step_index || index + 1;
+      const label = labels[`${run.run_id}:${stepIndex}`];
+      if (!label) continue;
+      rows.push({
+        scenario_id: run.trace.scenario_id || run.run_id,
+        run_id: run.run_id,
+        stage: step.stage,
+        step_index: stepIndex,
+        label,
+        vc_only: step.measurements?.vc_only?.score ?? step.verbalized_confidence,
+        sc_only: step.measurements?.sc_only?.score ?? step.consistency,
+        vc_sc: step.measurements?.vc_sc?.score ?? step.score
+      });
+    }
+  }
+  if (!rows.length) {
+    document.getElementById('status').textContent = 'Beri label BENAR/SALAH pada langkah trace terlebih dahulu.';
+    return;
+  }
+  try { validateComparisonRows(rows); } catch (error) {
+    document.getElementById('status').textContent = `Data perbandingan tidak valid: ${error.message}`;
+    return;
+  }
+  const result = document.getElementById('compareResult');
+  result.hidden = false;
+  result.innerHTML = '<p>Menghitung metrik dan bootstrap per pertanyaan…</p>';
+  fetch(API + '/api/compare', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ rows, bootstrap_samples: 1000 })
+  }).then(async response => {
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.detail || response.statusText);
+    const methods = [['vc_only', 'VC saja'], ['sc_only', 'SC saja'], ['vc_sc', 'VC + SC']];
+    const metric = (value, digits = 3) => value == null ? '—' : Number(value).toFixed(digits);
+    const warnings = body.warnings.map(message => `<div class="compare-note">⚠ ${esc(message)}</div>`).join('');
+    const content = `<b>Hasil pada ${body.n_steps} langkah · ${body.n_scenarios} tugas</b>
+      ${warnings}
+      <table><thead><tr><th>Metode</th><th>ECE ↓</th><th>Brier ↓</th><th>Precision ↑</th><th>Recall ↑</th><th>F1 ↑</th></tr></thead><tbody>
+      ${methods.map(([key, name]) => { const m = body.methods[key];
+        return `<tr><td>${name}</td><td>${metric(m.ece)}</td><td>${metric(m.brier)}</td><td>${metric(m.precision)}</td><td>${metric(m.recall)}</td><td>${metric(m.f1)}</td></tr>`;
+      }).join('')}</tbody></table>
+      ${[['vc_only', 'sc_only', 'VC saja', 'SC saja'], ['vc_only', 'vc_sc', 'VC saja', 'VC + SC'], ['sc_only', 'vc_sc', 'SC saja', 'VC + SC']].map(([left, right, leftName, rightName]) => {
+        const delta = body.paired_differences[`${left}-${right}`].f1;
+        const conclusion = delta.conclusion === 'uncertain' ? 'belum konklusif' : delta.conclusion === 'left_better' ? `${leftName} lebih baik` : `${rightName} lebih baik`;
+        return `<div class="compare-note">Paired ΔF1 (${leftName} − ${rightName}): ${metric(delta.point)}; CI 95% [${delta.ci_95 ? delta.ci_95.map(x => metric(x)).join(', ') : '—'}]; ${conclusion}.</div>`;
+      }).join('')}
+      <div class="compare-note">Threshold peringatan: skor &lt; ${body.threshold}. Arah metrik: ECE/Brier lebih kecil lebih baik; precision/recall/F1 lebih besar lebih baik. Label manual sesuai rubrik Tabel 3.5; bootstrap per pertanyaan sesuai Bab III; CI hanya inferensial bila tidak ada run berulang.</div>`;
+    result.innerHTML = content;
+    document.getElementById('status').textContent = 'Perbandingan selesai.';
+  }).catch(error => {
+    result.innerHTML = `<p>Analisis gagal: ${esc(error.message)}</p>`;
+    document.getElementById('status').textContent = 'Periksa data label atau koneksi lalu coba lagi.';
+  });
+}
+
 function exportComparison() {
   const runs = loadLocal();
-  const rows = runs.flatMap(run => (run.trace?.steps || []).map(step => ({
+  const labels = loadGroundTruth();
+  const rows = runs.flatMap(run => (run.trace?.steps || []).map((step, index) => ({
     scenario_id: run.trace.scenario_id || run.run_id,
     run_id: run.run_id,
     stage: step.stage,
-    step_index: step.step_index,
-    label: '',
+    step_index: step.step_index || index + 1,
+    label: labels[`${run.run_id}:${step.step_index || index + 1}`] || '',
     vc_only: step.measurements?.vc_only?.score ?? step.verbalized_confidence ?? '',
     sc_only: step.measurements?.sc_only?.score ?? step.consistency ?? '',
     vc_sc: step.measurements?.vc_sc?.score ?? step.score ?? '',
