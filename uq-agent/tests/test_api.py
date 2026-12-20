@@ -26,6 +26,7 @@ def test_run_scenario_returns_trace_without_persistence(client):
     assert len(body["steps"]) == 4
     assert body["steps"][0]["stage"] == "pencarian"
     assert set(body["steps"][0]["measurements"]) == {"vc_only", "sc_only", "vc_sc"}
+    assert client.post("/api/run", json={"scenario": "ulang", "scenario_id": "task-fixed"}).json()["scenario_id"] == "task-fixed"
     # v1.2: server tidak lagi punya penyimpanan (DATA_DIR dihapus dari main)
     assert not hasattr(main, "DATA_DIR")
 
@@ -43,6 +44,22 @@ def test_get_run_404(client):
 
 def test_empty_scenario_rejected(client):
     assert client.post("/api/run", json={"scenario": "  "}).status_code == 422
+
+
+def test_compare_endpoint_returns_metrics_without_server_storage(client):
+    payload = {"rows": [
+        {"scenario_id": "a", "step_index": 1, "label": "BENAR", "vc_only": .9, "sc_only": .8, "vc_sc": .84},
+        {"scenario_id": "a", "step_index": 2, "label": "SALAH", "vc_only": .3, "sc_only": .2, "vc_sc": .24},
+    ], "bootstrap_samples": 20}
+    response = client.post("/api/compare", json=payload)
+    assert response.status_code == 200
+    result = response.json()
+    assert set(result["methods"]) == {"vc_only", "sc_only", "vc_sc"}
+    assert result["bootstrap_unit"] == "scenario_id"
+
+
+def test_compare_endpoint_rejects_bad_rows(client):
+    assert client.post("/api/compare", json={"rows": []}).status_code == 422
 
 
 def test_index_serves_light_chat_ui(client):

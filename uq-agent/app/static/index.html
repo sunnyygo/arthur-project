@@ -229,6 +229,11 @@
   .bar > div { height: 100%; border-radius: 6px; animation: barGrow .9s cubic-bezier(.25,.9,.35,1) both; }
   .scores { display: flex; gap: 14px; flex-wrap: wrap; color: var(--muted); font-size: .8rem; margin-top: 5px; font-variant-numeric: tabular-nums; }
   .scores b { color: var(--text); font-weight: 600; }
+  .measurement-table-wrap { overflow-x: auto; margin: 9px 0 4px; }
+  .measurement-table { width: 100%; border-collapse: collapse; font-size: .78rem; }
+  .measurement-table th, .measurement-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+  .measurement-table th { color: var(--muted); font-weight: 600; }
+  .measurement-table .badge { font-size: .66rem; }
   details { margin-top: 10px; }
   summary { cursor: pointer; color: var(--accent); font-size: .82rem; transition: opacity .15s ease; }
   summary:hover { opacity: .75; }
@@ -285,6 +290,8 @@
   .composer button:active { transform: scale(.97); }
   .composer button:disabled { opacity: .55; cursor: wait; transform: none; }
   .status { max-width: 820px; margin: 0 auto; padding: 0 24px 12px; color: var(--muted); font-size: .83rem; min-height: 20px; line-height: 1.5; }
+  .btn-export { display: block; margin: 5px auto 10px; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: .76rem; text-decoration: underline; cursor: pointer; }
+  .btn-export:hover { color: var(--accent-hover); }
 
   /* mobile */
   @media (max-width: 768px) {
@@ -316,7 +323,7 @@
         <button class="btn-clear" id="btnClear" onclick="hapusRiwayat()">Bersihkan</button>
       </div>
       <p>Kuantifikasi ketidakpastian langkah-demi-langkah pada agent riset otonom.
-      Tiap langkah diukur: verbalized confidence + self-consistency 3&times;.</p>
+      Tiap langkah diukur dengan VC saja, SC saja, dan VC + SC (3 pengukuran dari satu run).</p>
     </div>
     <div class="side-list-label">Riset Terbaru</div>
     <div id="history"><div class="side-empty">Memuat…</div></div>
@@ -350,6 +357,7 @@
         <textarea id="scenario" rows="1" placeholder="Tulis pertanyaan riset akademik…"></textarea>
         <button id="btnRun" onclick="klikRiset(document.getElementById('scenario').value)">Riset</button>
       </div>
+      <button class="btn-export" onclick="exportComparison()">Ekspor CSV perbandingan 3 pengukuran</button>
     </div>
   </main>
 </div>
@@ -621,17 +629,23 @@ function addAgentMsg(t) {
       </div>
       <div class="conclusion anim-in">${formatOutput(lastStage, conclusion)}</div>
       ${litHtml(t)}
-      ${t.steps.map((s, i) => `
+      ${t.steps.map((s, i) => {
+        const measures = s.measurements || {};
+        const labels = { vc_only: 'VC saja', sc_only: 'SC saja', vc_sc: 'VC + SC' };
+        const rows = Object.entries(labels).map(([key, label]) => {
+          const item = measures[key] || { score: s.score, alert: s.alert };
+          return `<tr><td>${label}</td><td>${(item.score * 100).toFixed(1)}%</td><td><span class="badge ${badgeClass(item.alert)}">${esc(item.alert)}</span></td></tr>`;
+        }).join('');
+        return `
         <div class="step anim-in-${Math.min(i + 1, 4)}">
           <div class="step-head">
             <span class="step-name">${STAGE_LABEL[s.stage] || esc(s.stage)}</span>
-            <span class="badge ${badgeClass(s.alert)}">${esc(s.alert)} · ${(s.score * 100).toFixed(0)}%</span>
+            <span class="badge ${badgeClass(s.alert)}">VC + SC · ${esc(s.alert)} · ${(s.score * 100).toFixed(0)}%</span>
           </div>
-          <div class="bar"><div style="width:${(s.score * 100).toFixed(1)}%;background:${colorFor(s.score)}"></div></div>
+          <div class="measurement-table-wrap"><table class="measurement-table"><thead><tr><th>Pengukuran</th><th>Skor</th><th>Peringatan</th></tr></thead><tbody>${rows}</tbody></table></div>
           <div class="scores">
-            <span>Skor gabungan: <b>${(s.score * 100).toFixed(0)}%</b></span>
-            <span>Verbalized: <b>${((s.verbalized_confidence ?? 0) * 100).toFixed(0)}%</b></span>
-            <span>Konsistensi (3&times;): <b>${((s.consistency ?? 0) * 100).toFixed(0)}%</b></span>
+            <span>VC: <b>${((s.verbalized_confidence ?? 0) * 100).toFixed(0)}%</b>${s.parse_ok === false ? ' · gagal dibaca' : ''}</span>
+            <span>SC (3 pengulangan): <b>${((s.consistency ?? 0) * 100).toFixed(0)}%</b></span>
             <span>API calls: <b>${s.n_calls}</b></span>
           </div>
           <details>
@@ -641,7 +655,8 @@ function addAgentMsg(t) {
               <div class="rep-label">Percobaan ${j + 1}</div>
               <div class="out-block rep">${formatOutput(s.stage, r)}</div>`).join('')}
           </details>
-        </div>`).join('')}
+        </div>`;
+      }).join('')}
       <div class="msg-time">${jamSekarang(t.started_at + Math.round(t.duration_s || 0))}</div>
     </div>`;
   // masukkan kartu agent ke thread yang sedang terbuka; kalau nggak ada, buat thread baru
@@ -696,6 +711,36 @@ async function runScenario(scenario) {
   } finally {
     btn.disabled = false;
   }
+}
+
+function exportComparison() {
+  const runs = loadLocal();
+  const rows = runs.flatMap(run => (run.trace?.steps || []).map(step => ({
+    scenario_id: run.trace.scenario_id || run.run_id,
+    run_id: run.run_id,
+    stage: step.stage,
+    step_index: step.step_index,
+    label: '',
+    vc_only: step.measurements?.vc_only?.score ?? step.verbalized_confidence ?? '',
+    sc_only: step.measurements?.sc_only?.score ?? step.consistency ?? '',
+    vc_sc: step.measurements?.vc_sc?.score ?? step.score ?? '',
+    vc_parse_ok: step.parse_ok ?? '',
+    answer: step.output || ''
+  })));
+  if (!rows.length) {
+    document.getElementById('status').textContent = 'Belum ada trace untuk diekspor.';
+    return;
+  }
+  const columns = ['scenario_id', 'run_id', 'stage', 'step_index', 'label', 'vc_only', 'sc_only', 'vc_sc', 'vc_parse_ok', 'answer'];
+  const cell = value => '"' + String(value ?? '').replaceAll('"', '""') + '"';
+  const csv = [columns.map(cell).join(','), ...rows.map(row => columns.map(key => cell(row[key])).join(','))].join('\\r\\n');
+  const blob = new Blob(['\\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'uq-agent-perbandingan-vc-sc.csv';
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
 function openRun(id) {

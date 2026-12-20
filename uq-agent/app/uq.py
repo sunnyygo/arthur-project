@@ -9,6 +9,7 @@ Implementasi dari desain riset (proposal TA, lihat /home/ubuntu/shared/):
 from __future__ import annotations
 
 import re
+import math
 from typing import Any, Callable, Iterable
 
 # ---------------------------------------------------------------
@@ -23,40 +24,37 @@ STAGES = ("pencarian", "ekstraksi", "sintesis", "penyimpulan")
 # ---------------------------------------------------------------
 # Pengukuran A — verbalized confidence
 # ---------------------------------------------------------------
-def verbalized_confidence(text: str) -> float:
-    """Ambil angka keyakinan dari jawaban model (0.0–1.0).
-
-    Tian dkk. (2023): model cenderung overconfident & hanya mengeluarkan
-    segelintir nilai berulang. Kalau parsing gagal, netral 0.5 —
-    tidak menguntungkan sistem yang diuji.
-    """
+def verbalized_confidence_with_status(text: str) -> tuple[float, bool]:
+    """Ambil angka 0..1 plus status parse. Gagal baca bernilai netral 0,5."""
     m = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:%|persen|percent)", text, re.IGNORECASE)
     if m:
         val = float(m.group(1).replace(",", "."))
         if val > 1.0:
-            val = val / 100.0
-        return min(val, 1.0)
+            val /= 100.0
+        return min(val, 1.0), True
     m = re.search(r"0\.\d+|1\.0", text)
     if m:
-        return min(float(m.group(0)), 1.0)
-    # elicitation terkalibrasi (Tian+2023, Xiong+2023): alasan di atas,
-    # angka polos di baris TERAKHIR — ambil baris terakhir yang tidak kosong
-    lines = [ln.strip() for ln in text.strip().splitlines() if ln.strip()]
+        return min(float(m.group(0)), 1.0), True
+    lines = [line.strip() for line in text.strip().splitlines() if line.strip()]
     if lines:
         m = re.fullmatch(r"(\d+(?:[.,]\d+)?)", lines[-1])
         if m:
             val = float(m.group(1).replace(",", "."))
             if val > 1.0:
-                val = val / 100.0
-            return min(val, 1.0)
-    # jawaban polos berupa satu angka saja (prompt UQ meminta "HANYA angka 0-100")
+                val /= 100.0
+            return min(val, 1.0), True
     m = re.fullmatch(r"\s*(\d+(?:[.,]\d+)?)\s*", text)
     if m:
         val = float(m.group(1).replace(",", "."))
         if val > 1.0:
-            val = val / 100.0
-        return min(val, 1.0)
-    return 0.5
+            val /= 100.0
+        return min(val, 1.0), True
+    return 0.5, False
+
+
+def verbalized_confidence(text: str) -> float:
+    """Ambil angka keyakinan 0..1; bila parsing gagal, kembalikan netral 0,5."""
+    return verbalized_confidence_with_status(text)[0]
 
 
 # ---------------------------------------------------------------
@@ -157,6 +155,13 @@ def combine_score(vc: float, cons: float, alpha: float = ALPHA) -> float:
     if not (0.0 <= vc <= 1.0) or not (0.0 <= cons <= 1.0):
         raise ValueError("vc dan cons harus dalam rentang 0..1")
     return alpha * vc + (1 - alpha) * cons
+
+
+def score_variants(vc: float, sc: float, alpha: float = ALPHA) -> dict[str, float]:
+    """Hitung VC saja, SC saja, dan gabungan dari trace yang sama."""
+    if not (math.isfinite(vc) and math.isfinite(sc) and 0 <= vc <= 1 and 0 <= sc <= 1):
+        raise ValueError("vc dan sc harus dalam rentang 0..1")
+    return {"vc_only": vc, "sc_only": sc, "vc_sc": combine_score(vc, sc, alpha)}
 
 
 def alert_level(score: float) -> str:

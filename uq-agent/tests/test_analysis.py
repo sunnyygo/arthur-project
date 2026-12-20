@@ -20,12 +20,16 @@ def test_compare_measurements_reports_calibration_and_alert_metrics():
     assert result["n_scenarios"] == 2
     assert set(result["methods"]) == {"vc_only", "sc_only", "vc_sc"}
     for metrics in result["methods"].values():
-        assert set(metrics) == {"ece", "brier", "precision", "recall", "f1", "n_alerts"}
+        assert set(metrics) == {"ece", "brier", "precision", "recall", "f1", "n_alerts", "bins"}
         assert 0 <= metrics["ece"] <= 1
         assert 0 <= metrics["brier"] <= 1
-        assert metrics["precision"] == pytest.approx(1)
-        assert metrics["recall"] == pytest.approx(1)
-        assert metrics["f1"] == pytest.approx(1)
+    assert result["methods"]["vc_only"]["precision"] == pytest.approx(0.5)
+    assert result["methods"]["vc_only"]["recall"] == pytest.approx(0.5)
+    assert result["methods"]["vc_only"]["f1"] == pytest.approx(0.5)
+    for method in ("sc_only", "vc_sc"):
+        assert result["methods"][method]["precision"] == pytest.approx(1)
+        assert result["methods"][method]["recall"] == pytest.approx(1)
+        assert result["methods"][method]["f1"] == pytest.approx(1)
     assert set(result["bootstrap_95_ci"]["vc_sc"]) == {"ece", "brier", "precision", "recall", "f1"}
     for ci in result["bootstrap_95_ci"]["vc_sc"].values():
         assert len(ci) == 2 and ci[0] <= ci[1]
