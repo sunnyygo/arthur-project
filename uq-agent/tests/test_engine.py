@@ -76,10 +76,18 @@ def test_engine_trace_metadata():
     assert trace["model"] == "mock"
     assert "started_at" in trace and "finished_at" in trace
     assert trace["run_id"]
-    assert trace["scenario_id"] == trace["run_id"]
+    assert len(trace["scenario_id"]) == 16
+    assert trace["scenario_id"] != trace["run_id"]
     assert all(step["scenario_id"] == trace["scenario_id"] for step in trace["steps"])
     assert [step["step_index"] for step in trace["steps"]] == [1, 2, 3, 4]
     assert all(isinstance(step["parse_ok"], bool) for step in trace["steps"])
+
+def test_scenario_id_is_stable_across_runs():
+    eng = ResearchEngine(backend=MockBackend())
+    first = eng.run_scenario("Pertanyaan yang sama")
+    second = eng.run_scenario("Pertanyaan yang sama")
+    assert first["scenario_id"] == second["scenario_id"]
+    assert first["run_id"] != second["run_id"]
 
 
 # ---------- Resolusi backend ----------
