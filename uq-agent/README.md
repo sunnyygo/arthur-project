@@ -15,12 +15,22 @@ langkahnya diukur ketidakpastiannya:
 ```
 app/uq.py        # modul UQ (inti penelitian) — 19 unit test
 app/engine.py    # pipeline 4 tahap + backend OpenAI-compatible
-app/main.py      # API FastAPI (v1.2: tanpa penyimpanan server)
-app/static/      # UI web publik — light mode, alur chat, sidebar riwayat
-tests/           # 48 unit test (pytest)
+app/main.py      # API FastAPI: publik (/) + penelitian privat (/penelitian)
+app/static/index.html     # UI publik — hanya jawaban, sumber, indikator keyakinan
+app/static/research.html  # dashboard penelitian (basic auth) — trace + 3 pengukuran
+tests/           # unit test (pytest + node)
 e2e_test.py      # uji end-to-end dengan API asli
-.env             # UQ_LLM_API_KEY / BASE_URL / MODEL (chmod 600)
+.env             # UQ_LLM_API_KEY / BASE_URL / MODEL + UQ_RESEARCH_USER/PASSWORD (chmod 600)
 ```
+
+## Dua tampilan (sejak v1.3)
+- **Publik** `GET /` + `POST /api/run` → hanya `answer`, `confidence` (cukup yakin /
+  perlu dicek / kurang yakin), `guidance`, `sources`. Skor VC/SC, trace, dan label
+  tidak pernah dikirim ke klien.
+- **Penelitian (privat)** `GET /penelitian` + `POST /api/research/run` +
+  `POST /api/research/compare` → butuh HTTP Basic auth dari `UQ_RESEARCH_USER` /
+  `UQ_RESEARCH_PASSWORD` di `.env`. Tanpa kredensial: 401; env belum diisi: 503.
+- `POST /api/compare` lama sudah dihapus (404).
 
 ## Penyimpanan hasil (sejak v1.2)
 Hasil riset **tidak disimpan di server** — memori VPS hemat. Setiap browser

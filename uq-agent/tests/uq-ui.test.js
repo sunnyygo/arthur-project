@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const html = fs.readFileSync('app/static/index.html', 'utf8');
+const html = fs.readFileSync('app/static/research.html', 'utf8');
 const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
 const script = scripts.at(-1)[1];
 const labelFunction = script.match(/function alertLabel\(score\) \{[^}]+\}/)[0];
