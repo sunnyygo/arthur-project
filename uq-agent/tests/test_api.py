@@ -78,74 +78,66 @@ def test_compare_endpoint_rejects_bad_rows(client):
     assert client.post("/api/compare", json={"rows": []}).status_code == 422
 
 
-def test_index_contains_manual_labels_and_comparison_workflow(client):
-    html = client.get("/").text
-    assert "ground_truth" in html
-    assert "compareMeasurements" in html
-    assert "Analisis 3 pengukuran" in html
-    assert "validateComparisonRows" in html
-    assert "Paired ΔF1" in html
-    assert "bootstrap per pertanyaan" in html
-    assert "PERLU DICEK" in html
-    assert "PRIORITAS DICEK" in html
+def test_index_serves_user_only_ui(client):
+    response = client.get("/")
+    assert response.status_code == 200
+    html = response.text
+    assert 'id="scenario"' in html
+    assert "riwayat riset" not in html.lower()
+    assert "ground_truth" not in html
+    assert "Analisis 3 pengukuran" not in html
+    assert "VC saja" not in html and "SC saja" not in html
+    assert "Tetap verifikasi" in html
 
 
-def test_index_serves_light_chat_ui(client):
-    r = client.get("/")
-    assert r.status_code == 200
-    assert "text/html" in r.headers["content-type"]
-    html = r.text
-    # light mode (bukan dark)
-    assert 'data-theme="light"' in html
-    # alur chat: bubble user + kartu agent + composer terpisah
-    assert "msg-user" in html and "msg-agent" in html
-    # sidebar riwayat terpisah dari area ketik
-    assert "Riset Terbaru" in html
-    # riwayat disimpan lokal di browser
-    assert "localStorage" in html
-    assert "VC saja" in html and "SC saja" in html and "VC + SC" in html
-    assert "measurements" in html
-    # v1.3: sidebar posisinya di KIRI (disebut eksplisit di komentar CSS)
-    assert "sidebar kiri" in html
-    # v1.3: UX interaktif — animasi kecil + penghormatan reduced-motion
-    assert "@keyframes" in html
-    assert "prefers-reduced-motion" in html
-    # skeleton loader menggantikan spinner teks polos
-    assert "skeleton" in html
-    # transisi halus di elemen interaktif + feedback tekan
-    assert ":active" in html
-    assert "transition" in html
-    # v1.3.1: tombol clear chat — konfirmasi via modal custom (v1.3.3, bukan confirm() bawaan)
-    assert "hapusRiwayat" in html
-    # v1.3.2: tombol tutup thread chat yang terbuka
-    assert "tutupThread" in html
-    # v1.3.2: jam pada bubble chat (user & agent)
-    assert "msg-time" in html
-    assert "jamSekarang" in html
-    # v1.3.3: modal persetujuan custom di tengah halaman (bukan confirm() bawaan)
-    assert "modal-overlay" in html
-    assert "mintaPersetujuan" in html
-    # v1.3.3: dedup — klik riset sama langsung fokus ke chat terbuka
-    assert "klikRiset" in html
-    assert "fokusThread" in html
-    # v1.3.3: heading hero kembali saat tidak ada riset terbuka
-    assert "pulihkanHero" in html
-    # v1.3.4: keluaran agent user-friendly — JSON diparse jadi kartu sumber & daftar klaim
-    assert "formatOutput" in html
-    assert "parseJsonBlock" in html
-    assert "src-card" in html
-    # v1.3.5: ringkasan sumber literatur selalu tampil di kartu agent, lebih jelas
-    assert "lit-box" in html and "Sumber literatur" in html and "src-num" in html
-    # v1.3.6: scenario terpollusi grounding dibersihkan saat render + klaim tanpa nama sumber
-    assert "bersihkanScenario" in html
-    assert "claim-src" not in html
-    # v1.3.7: parseJsonBlock nangkep JSON tanpa fence (raw array) — kasus query non-teknologi
-    assert "JSON.parse(raw)" in html
-    assert "claim-item" in html
-    # v1.3.8: modal warna primer (teal), tombol riset setinggi textarea, penulis di bawah judul
-    assert "btn-accent" in html and "align-self: stretch" in html
-    assert "flex-direction: column" in html and "src-head" in html
-    # v1.3.9: tombol modal kembali merah, box modal solid putih (--card gak ada), composer kecil
-    assert 'class="btn-danger" id="modalYa"' in html
-    assert "background: var(--panel); border-radius: 14px" in html
-    assert "min-height: 42px" in html
+def test_research_page_and_api_require_basic_auth(client, monkeypatch):
+    monkeypatch.setenv("UQ_RESEARCH_USER", "peneliti")
+    monkeypatch.setenv("UQ_RESEARCH_PASSWORD", "test-secret")
+    assert client.get("/penelitian").status_code == 401
+    assert client.get("/penelitian", auth=("peneliti", "wrong")).status_code == 401
+    page = client.get("/penelitian", auth=("peneliti", "test-secret"))
+    assert page.status_code == 200
+    assert "Analisis 3 pengukuran" in page.text
+    assert client.post("/api/research/compare", json={"rows": []}).status_code == 401
+    assert client.post("/api/research/compare", json={"rows": []}, auth=("peneliti", "test-secret")).status_code == 422
+
+
+def test_private_research_routes_disabled_without_password(client, monkeypatch):
+    monkeypatch.delenv("UQ_RESEARCH_USER", raising=False)
+    monkeypatch.delenv("UQ_RESEARCH_PASSWORD", raising=False)
+    assert client.get("/penelitian", auth=("peneliti", "anything")).status_code == 503
+
+
+def test_public_run_response_does_not_expose_research_measurements(client, monkeypatch):
+    from types import SimpleNamespace
+    trace = {
+        "run_id": "private-run", "scenario_id": "private-task", "scenario": "pertanyaan",
+        "model": "private-model", "score": 0.8, "temperature": 0.7,
+        "steps": [
+            {"stage": "pencarian", "output": "Sumber: Paper A", "score": 0.9,
+             "measurements": {"vc_only": {"score": .9}, "sc_only": {"score": .8}, "vc_sc": {"score": .84}},
+             "repetitions": ["private repetition"], "verbalized_raw": "private VC raw"},
+            {"stage": "penyimpulan", "output": "Kesimpulan", "score": .8,
+             "measurements": {"vc_only": {"score": .9}, "sc_only": {"score": .8}, "vc_sc": {"score": .84}},
+             "repetitions": ["private repetition"]},
+        ],
+    }
+    monkeypatch.setattr(main, "resolve_backend", lambda: object())
+    monkeypatch.setattr(main, "ResearchEngine", lambda backend: SimpleNamespace(run_scenario=lambda scenario, scenario_id=None: trace))
+    response = client.post("/api/run", json={"scenario": "pertanyaan"})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["answer"] == "Kesimpulan"
+    assert "run_id" not in body and "scenario_id" not in body and "model" not in body
+    encoded = json.dumps(body)
+    for secret_field in ("measurements", "verbalized_confidence", "repetitions", "private VC raw", "private-model", "private-run", "private-task"):
+        assert secret_field not in encoded
+    assert body["guidance"]
+
+
+def test_public_comparison_api_is_not_available(client):
+    assert client.post("/api/compare", json={"rows": []}).status_code == 404
+
+
+def test_public_index_is_not_research_page(client):
+    assert client.get("/").text != client.get("/penelitian", auth=("peneliti", "password")).text
