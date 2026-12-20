@@ -25,6 +25,7 @@ def test_run_scenario_returns_trace_without_persistence(client):
     assert body["scenario"].startswith("Apakah")
     assert len(body["steps"]) == 4
     assert body["steps"][0]["stage"] == "pencarian"
+    assert set(body["steps"][0]["measurements"]) == {"vc_only", "sc_only", "vc_sc"}
     # v1.2: server tidak lagi punya penyimpanan (DATA_DIR dihapus dari main)
     assert not hasattr(main, "DATA_DIR")
 
@@ -57,6 +58,8 @@ def test_index_serves_light_chat_ui(client):
     assert "Riset Terbaru" in html
     # riwayat disimpan lokal di browser
     assert "localStorage" in html
+    assert "VC saja" in html and "SC saja" in html and "VC + SC" in html
+    assert "measurements" in html
     # v1.3: sidebar posisinya di KIRI (disebut eksplisit di komentar CSS)
     assert "sidebar kiri" in html
     # v1.3: UX interaktif — animasi kecil + penghormatan reduced-motion

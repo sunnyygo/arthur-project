@@ -3,12 +3,14 @@ import math
 import pytest
 from app.uq import (
     verbalized_confidence,
+    verbalized_confidence_with_status,
     consistency_search,
     consistency_exact,
     consistency_semantic,
     consistency_direction,
     consistency_for_stage,
     combine_score,
+    score_variants,
     alert_level,
 )
 
@@ -26,6 +28,8 @@ def test_vc_caps_at_one():
 def test_vc_neutral_when_unparseable():
     # Tian dkk. 2023: model overconfident — kalau gagal parsing, anggap 0.5 (netral, tidak menguntungkan sistem)
     assert verbalized_confidence("tidak tahu") == 0.5
+    assert verbalized_confidence_with_status("tidak tahu") == (0.5, False)
+    assert verbalized_confidence_with_status("50%") == (0.5, True)
 
 def test_vc_parses_bare_number_answer():
     # prompt UQ minta "jawab HANYA angka 0-100" — model asli menjawab "95" tanpa simbol
@@ -115,6 +119,20 @@ def test_combine_score():
 
 def test_combine_score_default_alpha():
     assert combine_score(vc=0.5, cons=0.5) == 0.5
+
+def test_score_variants_match_three_methods_in_chapter_three():
+    scores = score_variants(vc=0.8, sc=0.4, alpha=0.4)
+    assert scores == {
+        "vc_only": pytest.approx(0.8),
+        "sc_only": pytest.approx(0.4),
+        "vc_sc": pytest.approx(0.56),
+    }
+
+def test_score_variants_reject_values_outside_unit_interval():
+    with pytest.raises(ValueError):
+        score_variants(vc=1.1, sc=0.4)
+    with pytest.raises(ValueError):
+        score_variants(vc=0.8, sc=-0.1)
 
 def test_alert_levels():
     # ambang dibekukan: >=0.75 OK, 0.50-0.74 PERLU CEK, <0.50 TIDAK PASTI

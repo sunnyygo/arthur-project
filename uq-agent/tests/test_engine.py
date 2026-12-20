@@ -33,6 +33,34 @@ def test_engine_each_step_has_scores_and_alert():
         assert 0.0 <= s["score"] <= 1.0
         assert s["alert"] in ("OK", "PERLU CEK MANUAL", "TIDAK PASTI")
         assert s["n_calls"] == 5  # 4 pipeline (1 asli + 3 pengulangan) + 1 tanya keyakinan (satu pemanggilan tambahan)
+        assert set(s["measurements"]) == {"vc_only", "sc_only", "vc_sc"}
+        assert s["score"] == s["measurements"]["vc_sc"]["score"]
+        assert s["alert"] == s["measurements"]["vc_sc"]["alert"]
+        assert s["measurements"]["vc_only"]["score"] == s["verbalized_confidence"]
+        assert s["measurements"]["sc_only"]["score"] == s["consistency"]
+
+def test_engine_consistency_uses_only_the_three_repetitions(monkeypatch):
+    from app import engine as engine_module
+
+    outputs = iter(["original", "repeat-a", "repeat-b", "repeat-c", "85"])
+
+    class SequenceBackend:
+        model = "sequence"
+        temperature = 0.7
+
+        def chat(self, messages):
+            return next(outputs)
+
+    captured = {}
+    def capture_runs(stage, runs):
+        captured["stage"] = stage
+        captured["runs"] = runs
+        return 0.6
+
+    monkeypatch.setattr(engine_module, "consistency_for_stage", capture_runs)
+    step = ResearchEngine(SequenceBackend())._measure_step("sintesis", "context identik")
+    assert captured == {"stage": "sintesis", "runs": ["repeat-a", "repeat-b", "repeat-c"]}
+    assert step["n_calls"] == 5
 
 def test_engine_records_repetition_outputs():
     eng = ResearchEngine(backend=MockBackend())
@@ -48,6 +76,10 @@ def test_engine_trace_metadata():
     assert trace["model"] == "mock"
     assert "started_at" in trace and "finished_at" in trace
     assert trace["run_id"]
+    assert trace["scenario_id"] == trace["run_id"]
+    assert all(step["scenario_id"] == trace["scenario_id"] for step in trace["steps"])
+    assert [step["step_index"] for step in trace["steps"]] == [1, 2, 3, 4]
+    assert all(isinstance(step["parse_ok"], bool) for step in trace["steps"])
 
 
 # ---------- Resolusi backend ----------
