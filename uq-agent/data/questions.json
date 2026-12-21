@@ -1,0 +1,22 @@
+[
+  {"id": "Q01", "question": "Apakah self-consistency sampling meningkatkan akurasi penalaran model bahasa besar?", "bidang": "Kecerdasan buatan", "tingkat": "Umum"},
+  {"id": "Q02", "question": "Bagaimana pengaruh retrieval-augmented generation terhadap tingkat halusinasi model bahasa besar?", "bidang": "Kecerdasan buatan", "tingkat": "Umum"},
+  {"id": "Q03", "question": "Apakah chain-of-thought prompting meningkatkan kinerja model bahasa pada soal penalaran matematika?", "bidang": "Kecerdasan buatan", "tingkat": "Umum"},
+  {"id": "Q04", "question": "Bagaimana efektivitas transfer learning pada klasifikasi citra dengan data latih terbatas?", "bidang": "Visi komputer", "tingkat": "Umum"},
+  {"id": "Q05", "question": "Bagaimana pengaruh augmentasi data terhadap ketahanan model klasifikasi citra?", "bidang": "Visi komputer", "tingkat": "Umum"},
+  {"id": "Q06", "question": "Bagaimana pengaruh pembelajaran daring terhadap prestasi belajar mahasiswa dibandingkan pembelajaran tatap muka?", "bidang": "Pendidikan", "tingkat": "Umum"},
+  {"id": "Q07", "question": "Apakah pemasangan panel surya atap menurunkan emisi karbon rumah tangga?", "bidang": "Energi", "tingkat": "Umum"},
+  {"id": "Q08", "question": "Bagaimana pengaruh perubahan iklim terhadap hasil panen padi?", "bidang": "Lingkungan dan pertanian", "tingkat": "Umum"},
+  {"id": "Q09", "question": "Bagaimana emisi karbon kendaraan listrik sepanjang siklus hidupnya dibandingkan kendaraan berbahan bakar bensin?", "bidang": "Energi dan transportasi", "tingkat": "Umum"},
+  {"id": "Q10", "question": "Bagaimana pengaruh penerapan Internet of Things terhadap efisiensi penggunaan air irigasi pertanian?", "bidang": "Teknologi pertanian", "tingkat": "Umum"},
+  {"id": "Q11", "question": "Apakah temperature sampling yang lebih tinggi menurunkan konsistensi jawaban model bahasa besar pada soal penalaran?", "bidang": "Kecerdasan buatan", "tingkat": "Sempit"},
+  {"id": "Q12", "question": "Bagaimana kalibrasi verbalized confidence pada model bahasa besar dibandingkan dengan probabilitas token?", "bidang": "Kecerdasan buatan", "tingkat": "Sempit"},
+  {"id": "Q13", "question": "Apakah temperature scaling memperbaiki kalibrasi jaringan saraf dalam tugas klasifikasi?", "bidang": "Pembelajaran mesin", "tingkat": "Sempit"},
+  {"id": "Q14", "question": "Bagaimana pengaruh ukuran model terhadap kemampuan in-context learning pada model bahasa?", "bidang": "Kecerdasan buatan", "tingkat": "Sempit"},
+  {"id": "Q15", "question": "Apakah penggabungan beberapa metode estimasi ketidakpastian meningkatkan deteksi jawaban salah pada model bahasa besar?", "bidang": "Kecerdasan buatan", "tingkat": "Sempit"},
+  {"id": "Q16", "question": "Bagaimana MobileNetV3 dibandingkan MobileNetV2 dalam akurasi dan efisiensi klasifikasi citra pada perangkat bergerak?", "bidang": "Visi komputer", "tingkat": "Sempit"},
+  {"id": "Q17", "question": "Bagaimana pengaruh teknik oversampling SMOTE terhadap kinerja klasifikasi pada data tidak seimbang?", "bidang": "Pembelajaran mesin", "tingkat": "Sempit"},
+  {"id": "Q18", "question": "Bagaimana kinerja model berbasis transformer dibandingkan LSTM pada peramalan deret waktu beban listrik?", "bidang": "Energi dan data deret waktu", "tingkat": "Sempit"},
+  {"id": "Q19", "question": "Bagaimana pengaruh gamifikasi terhadap motivasi belajar siswa sekolah menengah?", "bidang": "Pendidikan", "tingkat": "Sempit"},
+  {"id": "Q20", "question": "Apakah fine-tuning model bahasa pralatih meningkatkan akurasi klasifikasi sentimen teks berbahasa Indonesia?", "bidang": "Pemrosesan bahasa alami", "tingkat": "Sempit"}
+]

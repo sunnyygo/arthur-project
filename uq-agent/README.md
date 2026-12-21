@@ -1,28 +1,33 @@
 # UQ Agent — Sistem Kuantifikasi Ketidakpastian Langkah-demi-Langkah
 
-Prototipe penelitian TA: *"Rancang Bangun Sistem Kuantifikasi Ketidakpastian Langkah-demi-Langkah pada Agent Riset Otonom"* (FASTIKOM UNSIQ).
+Prototipe penelitian TA: *"Sistem Kuantifikasi Ketidakpastian pada Agent Penelitian Otonom Menggunakan Metode Verbalized Confidence dan Self Consistency Sampling"* (FASTIKOM UNSIQ).
 
 ## Apa ini
 Agent riset 4 tahap (pencarian → ekstraksi → sintesis → penyimpulan) yang setiap langkahnya diukur ketidakpastiannya:
-- **Verbalized confidence** — model ditanya seberapa yakin (Tian dkk., 2023)
-- **Self-consistency** — langkah sama diulang 3× dengan konteks identik
-- **Skor gabungan** = 0.4·VC + 0.6·konsistensi (rumus dibekukan sebelum eksperimen)
-- **Alert**: ≥0.75 OK · 0.50–0.74 PERLU CEK MANUAL · <0.50 TIDAK PASTI
+- **Verbalized confidence** — model diminta menyebut angka keyakinan 0–100, diskalakan ke 0–1; gagal baca → nilai netral 0,5
+- **Self-consistency** — langkah yang sama diulang 3× dengan konteks identik
+- **Pembanding per tahap** — Jaccard judul (pencarian), kesamaan persis klaim (ekstraksi), Jaccard token (sintesis), kesamaan arah kesimpulan (penyimpulan)
+- **Skor gabungan** C = 0,4·VC + 0,6·SC (dibekukan sebelum eksperimen)
+- **Kategori**: OK (C ≥ 0,75) · PERLU DICEK (0,50 ≤ C < 0,75) · PRIORITAS DICEK (C < 0,50)
+
+Satu langkah = 5 pemanggilan model (1 keluaran asli + 3 pengulangan + 1 elisitasi keyakinan).
 
 ## Struktur
 ```
-app/uq.py        # modul UQ
-app/engine.py    # pipeline 4 tahap + backend OpenAI-compatible
-app/main.py      # API FastAPI: publik (/) + penelitian privat (/penelitian)
-app/static/      # UI publik dan dashboard penelitian
-tests/           # unit test (pytest + node)
-.env.example     # contoh konfigurasi lokal — bukan kredensial aktif
+app/uq.py        # konstanta beku, pembacaan angka keyakinan, 4 pembanding konsistensi, skor, kategori
+app/engine.py    # pipeline 4 tahap, pengulangan konteks identik, prompt, trace, backend model + tiruan
+app/search.py    # penelusuran arXiv, Crossref, OpenAlex; dedup; penyusunan konteks
+app/main.py      # API FastAPI: /api/health, /api/run, /
+app/static/index.html  # antarmuka web: panel trace, riwayat localStorage, unduh Confidence Trace
+tests/           # 50 unit test (test_uq 23, test_engine 9, test_api 6, test_search 12)
+e2e_test.py      # uji ujung ke ujung dengan API model sebenarnya
+data/questions.json    # 20 pertanyaan penelitian (Tabel 4.1) — bahan uji tetap
 ```
 
 ## Jalankan di VS Code (Windows / macOS / Linux)
-1. Install **Python 3.11 atau lebih baru**, **Node.js 18+** (untuk uji UI), dan VS Code.
+1. Install **Python 3.11+** dan VS Code.
 2. Ekstrak ZIP, lalu buka folder **`uq-agent`** di VS Code (`File → Open Folder`).
-3. Buka terminal VS Code (`Terminal → New Terminal`) dan buat virtual environment:
+3. Buka terminal VS Code (`Terminal → New Terminal`), buat virtual environment:
 
    **Windows PowerShell:**
    ```powershell
@@ -40,32 +45,29 @@ tests/           # unit test (pytest + node)
    pip install -r requirements.txt
    ```
 
-4. Salin `.env.example` menjadi `.env`.
-   - **Demo gratis tanpa API key:** biarkan `UQ_LLM_API_KEY` kosong. Sistem memakai mock dan tetap bisa dicoba offline (pencarian literatur live aktif bila koneksi tersedia).
-   - **Pakai model sungguhan:** isi `UQ_LLM_API_KEY`, `UQ_LLM_BASE_URL`, dan `UQ_LLM_MODEL` dari provider OpenAI-compatible yang kamu pilih. Jangan bagikan atau commit `.env`.
-   - Ganti `UQ_RESEARCH_USER` dan `UQ_RESEARCH_PASSWORD` sebelum memakai dashboard privat.
+4. Salin `.env.example` menjadi `.env`, lalu isi `UQ_LLM_API_KEY` (Gemini API key).
+   Default: `UQ_LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai`,
+   `UQ_LLM_MODEL=gemini-3.1-flash-lite`. Tanpa API key, sistem memakai backend tiruan (mock).
 5. Jalankan server:
    ```bash
    python -m uvicorn app.main:app --reload
    ```
-   Buka `http://127.0.0.1:8000` untuk UI publik atau `http://127.0.0.1:8000/penelitian` untuk dashboard privat. Stop server dengan `Ctrl+C`.
-
-> Tanpa API key, demo memakai mock; gunakan provider sungguhan untuk jawaban riset bermakna. Endpoint pencarian literatur publik memerlukan koneksi internet.
+   Buka `http://127.0.0.1:8000`.
 
 ## Tes
-Dari terminal pada folder proyek dengan `.venv` aktif:
 ```bash
-python -m pytest tests/ -q
-node --test tests/uq-ui.test.js
+python -m pytest tests/ -q        # 50 unit test
+python -u e2e_test.py             # uji ujung ke ujung (butuh API key, memakai kuota)
 ```
 
-## Keamanan & konfigurasi
-- `.env` berisi rahasia lokal dan tidak dimasukkan ke ZIP atau Git.
-- Dashboard penelitian memakai HTTP Basic Auth; ganti user/password contoh sebelum digunakan.
-- Server lokal secara default hanya untuk pengembangan. Jangan expose langsung ke internet tanpa HTTPS dan hardening tambahan.
-- Hasil riset disimpan pada browser masing-masing, bukan di server.
+## Eksekusi 20 pertanyaan (Tabel 4.9)
+1. Jalankan Q01–Q20 satu kali lewat antarmuka (daftar di `data/questions.json`).
+2. Setiap eksekusi: klik **Unduh Confidence Trace**, simpan sebagai `run_01.json` … `run_20.json`.
+3. Riwayat tersimpan di `localStorage` peramban (maks. 50 eksekusi); server tidak menyimpan hasil.
 
-## Dua tampilan
-- **Publik** `GET /` + `POST /api/run` → jawaban, tingkat keyakinan, panduan verifikasi, sumber.
-- **Penelitian (privat)** `GET /penelitian` + `POST /api/research/run` + `POST /api/research/compare` → perlu kredensial Basic Auth di `.env`.
-- `POST /api/compare` lama dihapus (404).
+## Catatan desain
+- Modul UQ adalah penyadap pasif: mengukur tanpa mengubah keluaran agent.
+- Konteks tiap pengulangan identik dan tercatat → pengukuran reproducible.
+- Penelusuran literatur dijalankan sekali per pertanyaan; hasilnya disuntikkan ke semua pengulangan.
+- Temperature 0,7 (wajib > 0; kalau 0, self-consistency selalu 100%).
+- Bila seluruh penyedia literatur gagal, pipeline tetap jalan dengan pengetahuan model dan kegagalan tercatat di trace.
