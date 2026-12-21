@@ -18,9 +18,9 @@ def _point_metrics(rows: list[dict]) -> dict:
     bin_counts = []
     for index, low in enumerate(BIN_EDGES[:-1]):
         high = BIN_EDGES[index + 1]
-        group = [r for r in rows if low <= r["score"] <= high and
-                 (index == 0 or r["score"] > low) and
-                 (index == len(BIN_EDGES) - 2 or r["score"] < high)]
+        # Kelompok i = (low, high], kelompok pertama [0.0, high]. Skor yang tepat di
+        # batas (0,2/0,4/0,6/0,8) masuk kelompok atasnya, jadi tidak ada langkah hilang.
+        group = [r for r in rows if r["score"] <= high and (index == 0 or r["score"] > low)]
         bin_counts.append({"lower": low, "upper": high, "n": len(group)})
         if group:
             confidence = sum(r["score"] for r in group) / len(group)

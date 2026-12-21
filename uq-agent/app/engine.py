@@ -211,7 +211,8 @@ class ResearchEngine:
     # ----- alur skenario lengkap: pencarian -> ekstraksi -> sintesis -> penyimpulan -----
     def run_scenario(self, question: str, scenario_id: str | None = None) -> dict:
         run_id = uuid.uuid4().hex[:12]
-        scenario_id = scenario_id or hashlib.sha256(question.strip().encode("utf-8")).hexdigest()[:16]
+        clean_question = question.strip()   # pertanyaan murni, sebelum konteks literatur ditempel
+        scenario_id = scenario_id or hashlib.sha256(clean_question.encode("utf-8")).hexdigest()[:16]
         t0 = time.time()
         steps: list[dict] = []
 
@@ -252,7 +253,8 @@ class ResearchEngine:
         return {
             "run_id": run_id,
             "scenario_id": scenario_id,
-            "scenario": question,
+            "question": clean_question,     # pertanyaan murni (tanpa konteks literatur)
+            "scenario": question,           # masukan lengkap tahap pencarian (dengan konteks)
             "model": self.model,
             "temperature": getattr(self.backend, "temperature", TEMPERATURE),
             "alpha": ALPHA,

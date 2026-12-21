@@ -85,6 +85,31 @@ class TestFormatForPrompt:
         assert _abstract_openalex(None) == ""
         assert _abstract_openalex({}) == ""
 
+    def test_pilihan_campur_penyedia_dan_utamakan_abstrak(self):
+        """arXiv 4 + Crossref 4 + OpenAlex 4: tiap penyedia tetap kebagian slot."""
+        papers = (
+            [{"title": f"Arxiv {i}", "year": "2024", "authors": [], "url": f"a{i}",
+              "abstract": "abstrak arxiv " + "x" * 20} for i in range(4)]
+            + [{"title": f"Crossref {i}", "year": "2024", "authors": [], "url": f"c{i}"} for i in range(4)]
+            + [{"title": f"OpenAlex {i}", "year": "2024", "authors": [], "url": f"o{i}",
+                "abstract": "abstrak openalex " + "y" * 20} for i in range(4)]
+        )
+        teks = format_for_prompt(papers, limit=8)
+        assert "OpenAlex 0" in teks and "OpenAlex 3" in teks   # OpenAlex tidak tersisih
+        assert "Crossref 3" not in teks                        # Crossref tanpa abstrak kalah prioritas
+        assert "Arxiv 0" in teks
+        baris_entri = [ln for ln in teks.splitlines() if ln[:2].rstrip(".").isdigit()]
+        assert len(baris_entri) == 8
+
+    def test_sumber_berabstrak_diutamakan_bila_slot_kurang(self):
+        papers = [
+            {"title": "Tanpa Abstrak", "year": "2024", "authors": [], "url": "n1"},
+            {"title": "Dengan Abstrak", "year": "2024", "authors": [], "url": "y1",
+             "abstract": "isi abstrak yang cukup panjang"},
+        ]
+        teks = format_for_prompt(papers, limit=1)
+        assert "Dengan Abstrak" in teks and "Tanpa Abstrak" not in teks
+
 
 # -------------------------------------------------------search_literature
 class TestSearchLiterature:

@@ -203,14 +203,33 @@ def search_literature(query: str, max_per_provider: int = 4) -> dict:
         except Exception as e:  # jangan biarkan satu provider menggagalkan run
             result["errors"][name] = f"{type(e).__name__}: {e}"[:150]
             result["providers"][name] = []
+    # Gabung bergiliran per penyedia (arXiv, Crossref, OpenAlex, arXiv, ...) supaya
+    # OpenAlex tidak selalu tersisih ketika prompt hanya memuat 8 sumber pertama.
     merged = _dedup(
-        result["providers"]["arxiv"]
-        + result["providers"]["crossref"]
-        + result["providers"]["openalex"]
+        _interleave([
+            _order_for_prompt(result["providers"]["arxiv"]),
+            _order_for_prompt(result["providers"]["crossref"]),
+            _order_for_prompt(result["providers"]["openalex"]),
+        ])
     )
     result["merged"] = merged
     result["fallback_llm"] = result["total"] == 0   # semua gagal -> mode lama
     return result
+
+
+def _order_for_prompt(papers: list[dict]) -> list[dict]:
+    """Sumber berabstrak lebih dulu, urutan asli dipertahankan (stable)."""
+    return sorted(papers, key=lambda p: 0 if (p.get("abstract") or "").strip() else 1)
+
+
+def _interleave(groups: list[list[dict]]) -> list[dict]:
+    """Ambil bergiliran dari tiap penyedia supaya tidak ada penyedia yang tersisih."""
+    ordered: list[dict] = []
+    for index in range(max((len(g) for g in groups), default=0)):
+        for group in groups:
+            if index < len(group):
+                ordered.append(group[index])
+    return ordered
 
 
 def format_for_prompt(papers: list[dict], limit: int = 8) -> str:
@@ -218,11 +237,13 @@ def format_for_prompt(papers: list[dict], limit: int = 8) -> str:
 
     v1.1: menyertakan abstrak asli (kalau ada) sebagai bahan grounding
     untuk tahap EKSTRAKSI — klaim wajib dikutip verbatim dari abstrak.
+    v1.2: sumber berabstrak dipilih lebih dulu, karena ekstraksi wajib
+    mengutip verbatim dari abstrak; sumber tanpa abstrak hanya pelengkap.
     """
     if not papers:
         return ""
     lines = []
-    for i, p in enumerate(papers[:limit], 1):
+    for i, p in enumerate(_order_for_prompt(papers)[:limit], 1):
         authors = ", ".join(a for a in p["authors"] if a) or "unknown"
         cited = f" · disitasi {p['cited_by']}x" if p.get("cited_by") else ""
         lines.append(

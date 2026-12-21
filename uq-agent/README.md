@@ -28,13 +28,49 @@ app/uq.py        # konstanta beku, pembacaan angka keyakinan, 4 pembanding konsi
 app/engine.py    # pipeline 4 tahap, pengulangan konteks identik, prompt, trace, backend model + tiruan
 app/search.py    # penelusuran arXiv, Crossref, OpenAlex; dedup; penyusunan konteks
 app/analysis.py  # ECE, Brier, Precision/Recall/F1, paired cluster bootstrap
+app/reporting.py # kumpulkan trace, Tabel 4.2/4.10–4.16, reliability diagram SVG
 app/main.py      # API FastAPI: publik (/) + penelitian privat (/penelitian)
 app/static/index.html     # UI pengguna
 app/static/research.html  # dashboard penelitian (basic auth)
 tests/           # unit test (pytest + node)
+scripts/         # alur pengujian Bab IV (lihat di bawah)
 e2e_test.py      # uji ujung ke ujung dengan API model sebenarnya
 data/questions.json    # 20 pertanyaan penelitian (Tabel 4.1) — bahan uji tetap
 ```
+
+## Alur pengujian Bab IV (Tabel 4.9)
+
+Semua perintah dijalankan dari folder proyek dengan `.venv` aktif.
+
+```bash
+# 1. Uji kering penelusuran — TANPA kuota model. Ganti pertanyaan yang gagal
+#    sebelum instrumen dibekukan (catat penggantian di lampiran).
+python scripts/dry_run_search.py
+
+# 2. Eksekusi Q01–Q20 → data/runs/run_01.json … run_20.json
+#    + data/runs/catatan_eksekusi.csv (tanggal, penyedia berhasil, gangguan)
+python scripts/run_batch.py
+
+# 3. Lembar pelabelan → data/labels.csv (kolom skor sengaja disembunyikan)
+python scripts/label_sheet.py
+#    isi kolom `label` dengan BENAR atau SALAH menurut rubrik Tabel 3.5
+
+# 4. Hitung Tabel 4.2 dan 4.10–4.16 + Gambar 4.1
+python scripts/analisis_final.py
+```
+
+Keluaran langkah 4 ada di `data/analisis/`: `tabel.md` (tabel siap salin ke Word),
+`ringkasan.json` (semua angka untuk dicek ulang), dan `reliability.svg` (Gambar 4.1,
+sisipkan ke Word lalu simpan sebagai PNG bila perlu).
+
+Catatan penting:
+- `run_batch.py` menolak berjalan bila `.env` belum berisi API key, karena data backend
+  tiruan (mock) tidak sah untuk Bab IV.
+- Eksekusi yang gagal dicatat di `catatan_eksekusi.csv`; jalankan ulang pertanyaan itu
+  (`--only Q07`) tanpa menimpa yang lain.
+- Angka Tabel 4.12–4.16 dihitung ulang dari trace + label, jadi bisa diulang kapan saja
+  selama instrumen tidak diubah.
+- Bootstrap memakai pengambilan sampel ulang per pertanyaan (bukan per langkah), seed 17.
 
 ## Jalankan di VS Code (Windows / macOS / Linux)
 1. Install **Python 3.11+**, **Node.js 18+** (untuk uji UI), dan VS Code.

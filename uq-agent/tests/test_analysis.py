@@ -66,6 +66,24 @@ def test_compare_measurements_rejects_duplicate_step_or_invalid_score():
         compare_measurements([bad], bootstrap_samples=0)
 
 
+def test_compare_measurements_counts_scores_exactly_on_bin_edges():
+    """Skor tepat di batas kelompok (0,2/0,4/0,6/0,8) harus masuk satu kelompok."""
+    scores = [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]
+    rows = [
+        {"scenario_id": f"q{i}", "step_index": 1, "label": "BENAR",
+         "vc_only": score, "sc_only": score, "vc_sc": score}
+        for i, score in enumerate(scores)
+    ]
+    result = compare_measurements(rows, bootstrap_samples=0)
+    bins = result["methods"]["vc_only"]["bins"]
+    assert sum(b["n"] for b in bins) == len(scores), bins
+    # kelompok pertama 0,0–0,2 memuat 0,0 dan 0,2; kelompok terakhir >0,8–1,0 memuat 0,8 dan 1,0
+    assert bins[0]["n"] == 2 and bins[1]["n"] == 1 and bins[2]["n"] == 1
+    assert bins[3]["n"] == 1 and bins[4]["n"] == 1
+    # semua BENAR dengan skor rata-rata 0,5 -> ECE = |0,5 - 1| = 0,5
+    assert result["methods"]["vc_only"]["ece"] == pytest.approx(0.5)
+
+
 def test_compare_measurements_handles_no_positive_alerts_and_small_bins():
     rows = [{"scenario_id": "a", "step_index": 1, "label": "BENAR",
              "vc_only": 0.9, "sc_only": 0.9, "vc_sc": 0.9}]

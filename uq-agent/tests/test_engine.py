@@ -84,6 +84,35 @@ def test_engine_trace_metadata():
     assert [step["step_index"] for step in trace["steps"]] == [1, 2, 3, 4]
     assert all(isinstance(step["parse_ok"], bool) for step in trace["steps"])
 
+def test_trace_keeps_clean_question_separate_from_injected_context(monkeypatch):
+    """`scenario` berisi konteks literatur yang ditempel; `question` tetap pertanyaan murni."""
+    import app.search as search_module
+
+    question = "Apakah temperature tinggi menurunkan konsistensi?"
+    paper = {"title": "Paper X", "authors": ["A"], "year": "2024", "url": "u",
+             "venue": "J", "abstract": "abstrak panjang " + "z" * 40}
+
+    class FakeBackend:
+        model = "fake"
+        temperature = 0.7
+
+        def chat(self, messages):
+            return "jawaban"
+
+    monkeypatch.setattr(search_module, "search_literature", lambda q: {
+        "providers": {"arxiv": [paper], "crossref": [], "openalex": []},
+        "errors": {}, "total": 1, "merged": [paper], "fallback_llm": False})
+
+    eng = ResearchEngine(backend=FakeBackend())
+    eng.use_literature_search = True
+    trace = eng.run_scenario(question)
+
+    assert trace["question"] == question
+    assert trace["scenario"] != question          # konteks literatur ditempel
+    assert "HASIL PENCARIAN" in trace["scenario"]
+    assert all(step["input_context"] for step in trace["steps"])
+
+
 def test_scenario_id_is_stable_across_runs():
     eng = ResearchEngine(backend=MockBackend())
     first = eng.run_scenario("Pertanyaan yang sama")
