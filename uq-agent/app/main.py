@@ -138,19 +138,32 @@ def health():
     return {"status": "ok", "time": time.time()}
 
 
+def _run_engine(scenario: str, scenario_id: str | None = None) -> dict[str, Any]:
+    """Jalankan pipeline; kegagalan layanan model jadi galat 502 yang bisa dibaca pengguna."""
+    try:
+        engine = ResearchEngine(backend=resolve_backend())
+        return engine.run_scenario(scenario, scenario_id=scenario_id)
+    except Exception as exc:  # 503/timeout gateway: beri pesan jelas, bukan traceback
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=(
+                "Layanan model sedang tidak dapat dihubungi atau menolak permintaan. "
+                f"Tidak ada hasil yang disimpan. Ulangi eksekusi dari awal. ({type(exc).__name__})"
+            ),
+        ) from exc
+
+
 @app.post("/api/run")
 def run_scenario(payload: ScenarioIn):
     """Public run: return only the conclusion and user guidance."""
-    engine = ResearchEngine(backend=resolve_backend())
-    trace = engine.run_scenario(payload.scenario, scenario_id=payload.scenario_id)
+    trace = _run_engine(payload.scenario, scenario_id=payload.scenario_id)
     return public_result(trace)
 
 
 @app.post("/api/research/run")
 def research_run(payload: ScenarioIn, _: str = Depends(require_research_auth)):
     """Private run endpoint for the researcher; retains the full trace."""
-    engine = ResearchEngine(backend=resolve_backend())
-    return engine.run_scenario(payload.scenario, scenario_id=payload.scenario_id)
+    return _run_engine(payload.scenario, scenario_id=payload.scenario_id)
 
 
 @app.post("/api/research/compare")

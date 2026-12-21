@@ -77,11 +77,12 @@ def main(argv: list[str] | None = None) -> int:
             trace = engine.run_scenario(item["question"])
         except Exception as exc:  # jangan hentikan seluruh batch karena satu kegagalan
             gagal += 1
-            print(f"   GAGAL: {type(exc).__name__}: {exc}", file=sys.stderr)
+            sebab = f"{type(exc).__name__}: {str(exc)[:100]}"
+            print(f"   GAGAL: {sebab}", file=sys.stderr)
+            print("   (tidak ada hasil tersimpan; jalankan ulang pertanyaan ini nanti)", file=sys.stderr)
             _log_row({"run": path.stem, "kode": item["id"], "pertanyaan": item["question"],
                       "tanggal": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                      "penyedia_berhasil": "", "papers": 0,
-                      "gangguan": f"{type(exc).__name__}: {str(exc)[:120]}"})
+                      "penyedia_berhasil": "", "papers": 0, "gangguan": sebab})
             continue
         path.write_text(json.dumps(trace, ensure_ascii=False, indent=2), encoding="utf-8")
         lit = trace["steps"][0].get("literature_search", {})

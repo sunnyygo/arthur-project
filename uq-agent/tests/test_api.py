@@ -170,3 +170,25 @@ def test_public_comparison_api_is_not_available(client):
 
 def test_public_index_is_not_research_page(client, research_env):
     assert client.get("/").text != client.get("/penelitian", auth=RESEARCH_AUTH).text
+
+
+def test_model_failure_returns_clear_error_not_traceback(client, monkeypatch):
+    """Tabel 4.18 no. 9: layanan model gagal -> pesan galat jelas, bukan 500 tanpa keterangan."""
+    def boom(*args, **kwargs):
+        raise RuntimeError("Server error '503 Service Unavailable'")
+
+    monkeypatch.setattr(main, "ResearchEngine", lambda backend: type("E", (), {"run_scenario": boom})())
+    response = client.post("/api/run", json={"scenario": "pertanyaan uji"})
+    assert response.status_code == 502
+    detail = response.json()["detail"]
+    assert "model" in detail.lower() and "ulangi" in detail.lower()
+
+
+def test_model_failure_returns_clear_error_on_research_route(client, research_env, monkeypatch):
+    def boom(*args, **kwargs):
+        raise RuntimeError("timeout")
+
+    monkeypatch.setattr(main, "ResearchEngine", lambda backend: type("E", (), {"run_scenario": boom})())
+    response = client.post("/api/research/run", json={"scenario": "pertanyaan uji"}, auth=RESEARCH_AUTH)
+    assert response.status_code == 502
+    assert "model" in response.json()["detail"].lower()
