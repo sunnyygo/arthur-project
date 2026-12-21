@@ -99,7 +99,7 @@ def test_trace_keeps_clean_question_separate_from_injected_context(monkeypatch):
         def chat(self, messages):
             return "jawaban"
 
-    monkeypatch.setattr(search_module, "search_literature", lambda q: {
+    monkeypatch.setattr(search_module, "search_literature", lambda q, **kw: {
         "providers": {"arxiv": [paper], "crossref": [], "openalex": []},
         "errors": {}, "total": 1, "merged": [paper], "fallback_llm": False})
 
@@ -111,6 +111,35 @@ def test_trace_keeps_clean_question_separate_from_injected_context(monkeypatch):
     assert trace["scenario"] != question          # konteks literatur ditempel
     assert "HASIL PENCARIAN" in trace["scenario"]
     assert all(step["input_context"] for step in trace["steps"])
+
+
+def test_trace_records_filtered_sources_for_bab4(monkeypatch):
+    """Subbab 4.2.1 butuh jumlah sumber mentah dan yang ditolak."""
+    import app.search as search_module
+
+    paper = {"title": "Paper X", "authors": ["A"], "year": "2024", "url": "u",
+             "venue": "J", "abstract": "abstrak panjang " + "z" * 40}
+
+    class FakeBackend:
+        model = "fake"
+        temperature = 0.7
+
+        def chat(self, messages):
+            return "jawaban"
+
+    monkeypatch.setattr(search_module, "search_literature", lambda q, **kw: {
+        "providers": {"arxiv": [paper], "crossref": [], "openalex": []},
+        "providers_raw": {"arxiv": 4, "crossref": 0, "openalex": 2},
+        "filtered_out": {"arxiv": 3, "crossref": 0, "openalex": 2},
+        "errors": {}, "total": 6, "merged": [paper], "fallback_llm": False})
+
+    eng = ResearchEngine(backend=FakeBackend())
+    eng.use_literature_search = True
+    trace = eng.run_scenario("pertanyaan uji")
+    lit = trace["steps"][0]["literature_search"]
+    assert lit["providers_raw"]["arxiv"] == 4
+    assert lit["filtered_out"]["arxiv"] == 3
+    assert lit["n_papers_injected"] == 1
 
 
 def test_scenario_id_is_stable_across_runs():

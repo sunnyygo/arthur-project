@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import csv
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -25,6 +26,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--min-abstrak", type=int, default=3, help="minimal sumber berabstrak di 8 teratas")
     parser.add_argument("--out", default=str(BASE_DIR / "data" / "dry_run_search.csv"))
+    parser.add_argument("--pause", type=float, default=1.5,
+                        help="jeda antar pertanyaan (detik) agar OpenAlex tidak 429")
     parser.add_argument("--only", help="daftar kode dipisah koma, mis. Q06,Q19")
     args = parser.parse_args(argv)
 
@@ -32,7 +35,9 @@ def main(argv: list[str] | None = None) -> int:
     items = [q for q in questions() if not wanted or q["id"].upper() in wanted]
     rows = []
     print(f"Uji kering penelusuran {len(items)} pertanyaan (tanpa pemanggilan model)…")
-    for item in items:
+    for position, item in enumerate(items):
+        if position:
+            time.sleep(args.pause)      # OpenAlex membalas 429 bila dipanggil terlalu rapat
         lit = search_literature(item["question"])
         teks = format_for_prompt(lit["merged"])
         di_prompt = [ln for ln in teks.splitlines() if "ABSTRAK:" in ln]

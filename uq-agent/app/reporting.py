@@ -109,6 +109,8 @@ def _providers_summary(traces: list[dict]) -> dict:
             "question": t.get("question"),
             "started_at": t.get("started_at"),
             "providers_found": info.get("providers_found", {}),
+            "providers_raw": info.get("providers_raw", {}),
+            "filtered_out": info.get("filtered_out", {}),
             "errors": info.get("errors", {}),
             "n_papers_injected": info.get("n_papers_injected", 0),
         }

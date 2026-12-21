@@ -19,6 +19,7 @@ Catatan desain (penting untuk validitas eksperimen):
 from __future__ import annotations
 
 import re
+import time
 import xml.etree.ElementTree as ET
 from typing import Any
 
@@ -42,14 +43,283 @@ def _clean(s: str) -> str:
 
 
 # =====================================================================
+# Kamus topik dua bahasa + saringan relevansi (deterministik, tanpa model)
+# =====================================================================
+# Alasan: arXiv hampir tidak memuat artikel berbahasa Indonesia, dan kata Indonesia
+# yang dikirim apa adanya membuat arXiv mengembalikan hasil acak yang tetap dihitung
+# "berhasil". Akibatnya langkah pencarian bisa SALAH karena datanya, bukan karena
+# model ragu — itu mengotori pengukuran. Karena itu:
+#   (A) sumber disaring dulu terhadap istilah topik pertanyaan, dan
+#   (B) arXiv diberi istilah Inggris dari kamus ini.
+# Kamus ini bagian dari instrumen, jadi dibekukan bersama parameter lain (Subbab 3.7.2).
+TOPIC_TERMS: dict[str, dict[str, list[str]]] = {
+    "kecerdasan buatan": {"en": ["large language model", "artificial intelligence"], "id": []},
+    "model bahasa": {"en": ["language model"], "id": []},
+    "model bahasa besar": {"en": ["large language model"], "id": []},
+    "model bahasa pralatih": {"en": ["pretrained language model"], "id": []},
+    "jaringan saraf": {"en": ["neural network"], "id": []},
+    "pembelajaran mesin": {"en": ["machine learning"], "id": []},
+    "visi komputer": {"en": ["computer vision"], "id": []},
+    "pemrosesan bahasa alami": {"en": ["natural language processing"], "id": []},
+    "data latih terbatas": {"en": ["limited training data"], "id": []},
+    "deret waktu": {"en": ["time series"], "id": []},
+    "penalaran": {"en": ["reasoning"], "id": []},
+    "soal penalaran": {"en": ["reasoning problem"], "id": ["soal penalaran"]},
+    "soal penalaran matematika": {"en": ["mathematical reasoning"], "id": ["penalaran matematika"]},
+    "penalaran matematika": {"en": ["mathematical reasoning"], "id": []},
+    "halusinasi": {"en": ["hallucination"], "id": ["halusinasi"]},
+    "kalibrasi": {"en": ["calibration"], "id": ["kalibrasi"]},
+    "keyakinan": {"en": ["confidence"], "id": ["keyakinan"]},
+    "probabilitas token": {"en": ["token probability"], "id": ["probabilitas token"]},
+    "estimasi ketidakpastian": {"en": ["uncertainty estimation", "uncertainty quantification"], "id": ["estimasi ketidakpastian"]},
+    "ketidakpastian": {"en": ["uncertainty"], "id": ["ketidakpastian"]},
+    "deteksi jawaban salah": {"en": ["error detection"], "id": ["jawaban salah"]},
+    "jawaban salah": {"en": ["incorrect answer"], "id": ["jawaban salah"]},
+    "data tidak seimbang": {"en": ["imbalanced data"], "id": ["data tidak seimbang"]},
+    "oversampling": {"en": ["oversampling"], "id": []},
+    "beban listrik": {"en": ["electricity load"], "id": ["beban listrik"]},
+    "suhu": {"en": ["temperature"], "id": []},
+    "temperature": {"en": ["temperature scaling"], "id": []},
+    "skalasi suhu": {"en": ["temperature scaling"], "id": ["skalasi suhu"]},
+    "augmentasi data": {"en": ["data augmentation"], "id": ["augmentasi data"]},
+    "peramalan": {"en": ["forecasting"], "id": ["peramalan"]},
+    "klasifikasi": {"en": ["classification"], "id": ["klasifikasi"]},
+    "klasifikasi citra": {"en": ["image classification"], "id": ["klasifikasi citra"]},
+    "klasifikasi sentimen": {"en": ["sentiment classification"], "id": ["klasifikasi sentimen"]},
+    "analisis sentimen": {"en": ["sentiment analysis"], "id": ["analisis sentimen"]},
+    "penyetelan halus": {"en": ["fine-tuning"], "id": ["penyetelan halus"]},
+    "fine-tuning": {"en": ["fine-tuning"], "id": []},
+    "pra-latih": {"en": ["pretrained"], "id": ["pralatih"]},
+    "in-context learning": {"en": ["in-context learning"], "id": []},
+    "pembelajaran daring": {"en": ["online learning", "distance education"], "id": ["pembelajaran daring", "pembelajaran online"]},
+    "pembelajaran tatap muka": {"en": ["face-to-face learning", "traditional classroom"], "id": ["tatap muka"]},
+    "prestasi belajar": {"en": ["academic achievement"], "id": ["prestasi belajar", "hasil belajar"]},
+    "panel surya": {"en": ["solar panel", "rooftop"], "id": ["panel surya"]},
+    "atap": {"en": ["rooftop"], "id": []},
+    "rumah tangga": {"en": ["household"], "id": ["rumah tangga"]},
+    "emisi karbon": {"en": ["carbon emission", "carbon footprint"], "id": ["emisi karbon"]},
+    "siklus hidup": {"en": ["life cycle assessment"], "id": ["siklus hidup"]},
+    "berbahan bakar bensin": {"en": ["gasoline vehicle"], "id": ["bahan bakar bensin"]},
+    "perubahan iklim": {"en": ["climate change"], "id": ["perubahan iklim"]},
+    "hasil panen": {"en": ["crop yield"], "id": ["hasil panen"]},
+    "kendaraan listrik": {"en": ["electric vehicle"], "id": ["kendaraan listrik"]},
+    "irigasi": {"en": ["irrigation"], "id": ["irigasi"]},
+    "internet of things": {"en": ["internet of things"], "id": []},
+    "gamifikasi": {"en": ["gamification"], "id": ["gamifikasi"]},
+    "motivasi belajar": {"en": ["learning motivation"], "id": ["motivasi belajar", "motivasi"]},
+    "sekolah menengah": {"en": ["secondary school", "high school"], "id": ["sekolah menengah", "siswa"]},
+    "siswa": {"en": ["students"], "id": ["siswa"]},
+}
+
+# Istilah pendek/umum: harus muncul dua kali, karena kata tunggal seperti
+# "temperature" atau "model" terlalu mudah cocok dengan bidang lain (fisika, dsb).
+GENERIC_TERMS = {
+    "temperature", "confidence", "calibration", "reasoning", "classification",
+    "forecasting", "pretrained", "fine-tuning", "hallucination", "students",
+    "model", "data", "augmentation", "electric vehicle",
+    "keyakinan", "kalibrasi", "penalaran", "klasifikasi", "motivasi", "siswa",
+}
+
+# Istilah Inggris yang terlalu LUAS untuk dijadikan query arXiv: dipakai hanya bila
+# tidak ada istilah yang lebih spesifik. Tanpa ini, semua pertanyaan bidang AI jatuh
+# ke query kembar "language model" dan hasilnya tertukar antarp pertanyaan.
+BROAD_EN = {
+    "language model", "large language model", "pretrained language model",
+    "artificial intelligence", "machine learning", "computer vision",
+    "natural language processing", "neural network", "time series",
+    "reasoning", "classification", "image classification", "sentiment classification",
+    "students", "limited training data", "learning motivation",
+}
+
+_LATIN_TOKEN = re.compile(r"[A-Za-z][A-Za-z0-9\-]{2,}")
+
+# Kata fungsi / kata umum bahasa Indonesia: tidak boleh dijadikan istilah topik,
+# karena hampir setiap judul artikel Indonesia memuatnya ("Pengaruh ... terhadap ...").
+_ID_STOPWORDS = {
+    "apakah", "bagaimana", "adalah", "bisa", "dapat", "pada", "dalam", "untuk",
+    "terhadap", "antara", "dengan", "tidak", "atau", "dan", "yang", "ini", "itu",
+    "akan", "sudah", "juga", "serta", "bagi", "oleh", "dari", "ke", "di",
+    "pengaruh", "efektivitas", "analisis", "implementasi", "desain", "peran",
+    "tingkat", "secara", "lebih", "sangat", "masih", "belum", "banyak",
+    "diandalkan", "meningkatkan", "menurunkan", "memperbaiki", "membandingkan",
+    "bahasa", "besar", "kecil", "baru", "lama", "sama", "berbeda", "tersebut",
+    "sebuah", "suatu", "para", "setiap", "saat", "ketika", "jika", "bila",
+    "sesuatu", "sebagian", "seluruh", "beberapa", "lain", "lainnya", "mungkin",
+}
+
+# Akhiran khas bahasa Indonesia: dipakai untuk mengenali kata Indonesia yang tidak
+# ada di daftar stopword, agar tidak ikut dikirim ke arXiv sebagai query.
+_ID_SUFFIXES = ("kan", "nya", "lah", "kah", "pun", "an", "ur", "uk")
+
+
+def _looks_technical(token: str) -> bool:
+    """Istilah teknis latin: ada angka (MobileNetV3), tanda hubung (in-context), atau
+    huruf besar di tengah/kata pendek bersandi (SMOTE, LSTM). Kata Indonesia biasa
+    seperti 'sesuatu' tidak lolos, jadi tidak dikirim ke arXiv sebagai query."""
+    if any(ch.isdigit() for ch in token) or "-" in token:
+        return True
+    letters = [ch for ch in token if ch.isalpha()]
+    if len(letters) >= 3 and token.isupper():
+        return True
+    return any(ch.isupper() for ch in token[1:])
+
+# Kata yang memang istilah Indonesia di kamus: JANGAN dijadikan query arXiv,
+# karena arXiv nyaris tak memuat artikel berbahasa Indonesia.
+_ID_TOPIC_WORDS = {
+    "siswa", "motivasi", "keyakinan", "kalibrasi", "penalaran", "klasifikasi",
+    "pralatih", "gamifikasi", "irigasi", "halusinasi", "peramalan",
+    "hasil belajar", "soal penalaran", "tatap muka", "pembelajaran daring",
+    "pembelajaran online", "motivasi belajar", "panel surya", "emisi karbon",
+    "perubahan iklim", "hasil panen", "kendaraan listrik", "skalasi suhu",
+    "augmentasi data", "analisis sentimen", "klasifikasi citra",
+    "klasifikasi sentimen", "penyetelan halus", "prestasi belajar",
+    "sekolah menengah", "probabilitas token", "jaringan saraf",
+    "pembelajaran mesin", "visi komputer", "pemrosesan bahasa alami",
+    "kecerdasan buatan", "model bahasa",
+}
+
+
+def _normalize(text: str) -> str:
+    return re.sub(r"\s+", " ", (text or "").lower()).strip()
+
+
+def query_terms(query: str) -> set[str]:
+    """Istilah topik dua bahasa dari pertanyaan.
+
+    Menggabungkan padanan Inggris (untuk menyaring sumber internasional) dan padanan
+    Indonesia (untuk menyaring sumber berbahasa Indonesia seperti di Crossref/OpenAlex),
+    ditambah istilah teknis yang memang tertulis latin di pertanyaan (MobileNetV3, dsb).
+    """
+    low = _normalize(query)
+    terms: set[str] = set()
+    for indo, pair in TOPIC_TERMS.items():
+        if indo in low:
+            terms.update(pair["en"])
+            terms.update(pair["id"])
+    for token in _LATIN_TOKEN.findall(query or ""):
+        token_low = token.lower()
+        if token_low in _ID_STOPWORDS:
+            continue
+        if token_low in TOPIC_TERMS:
+            terms.update(TOPIC_TERMS[token_low]["en"])
+            terms.update(TOPIC_TERMS[token_low]["id"])
+        elif _looks_technical(token) or token_low.isascii() and token_low.isalpha() and len(token_low) >= 6:
+            terms.add(token_low)
+            if _looks_technical(token):
+                terms.add(token)      # huruf asli (MobileNetV3) untuk judul sumber
+    return terms
+
+
+def is_relevant(paper: dict, terms: set[str]) -> bool:
+    """Sumber dianggap relevan bila menyentuh topik pertanyaan.
+
+    Aturan (dibekukan): frasa (mengandung spasi) cukup 1 kemunculan; kata umum butuh
+    2 kemunculan; kata spesifik butuh 2 kemunculan berbeda. Tanpa istilah, semua
+    sumber dianggap relevan. Pencocokan tidak peka huruf besar/kecil, dan tanda hubung
+    dianggap setara dengan spasi ("retrieval-augmented" == "retrieval augmented").
+    """
+    if not terms:
+        return True
+    haystack = _normalize(f"{paper.get('title', '')} {paper.get('abstract', '')}").replace("-", " ")
+    hits = 0
+    for term in terms:
+        needle = term.lower().replace("-", " ")
+        if " " in needle and needle not in GENERIC_TERMS:
+            if needle in haystack:
+                return True
+            continue
+        if needle in GENERIC_TERMS:
+            if haystack.count(needle) >= 2:
+                return True
+            continue
+        if needle in haystack:
+            hits += 1
+            if hits >= 2:
+                return True
+    return False
+
+
+def filter_relevant(papers: list[dict], terms: set[str]) -> tuple[list[dict], list[dict]]:
+    """Pisahkan sumber relevan dan yang dibuang (yang dibuang tetap dicatat)."""
+    kept, dropped = [], []
+    for paper in papers:
+        (kept if is_relevant(paper, terms) else dropped).append(paper)
+    return kept, dropped
+
+
+def arxiv_query(query: str) -> str:
+    """Query arXiv: istilah Inggris paling SPESIFIK dari pertanyaan, maksimal dua.
+
+    Urutan prioritas: frasa spesifik -> kata spesifik -> frasa luas. Di dalam tiap
+    tingkat, istilah diurutkan menurut URUTAN KAMUS (bukan alfabetis) dan istilah yang
+    hanya muncul di pertanyaan ini didahulukan, supaya pertanyaan berbeda tidak
+    menghasilkan query yang sama.
+    """
+    low = _normalize(query)
+    specific_phrase: list[tuple[int, str]] = []
+    specific_word: list[tuple[int, str]] = []
+    broad: list[tuple[int, str]] = []
+    order = 0
+    for indo, pair in TOPIC_TERMS.items():
+        order += 1
+        if indo not in low:
+            continue
+        for term in pair["en"]:
+            if term in BROAD_EN:
+                broad.append((order, term))
+            elif " " in term:
+                specific_phrase.append((order, term))
+            else:
+                specific_word.append((order, term))
+    for token in _LATIN_TOKEN.findall(query or ""):
+        token_low = token.lower()
+        if token_low in _ID_STOPWORDS or token_low in _ID_TOPIC_WORDS or token_low in TOPIC_TERMS:
+            continue
+        if _looks_technical(token):
+            # huruf asli dipertahankan: arXiv peka huruf besar/kecil
+            # ("MobileNetV3" menemukan paper aslinya, "mobilenetv3" tidak).
+            specific_word.append((0, token))
+
+    for group in (specific_phrase, specific_word, broad):
+        picked: list[str] = []
+        used_orders: set[int] = set()
+        for order, term in sorted(group):
+            # satu istilah per padanan kamus, agar dua pertanyaan berbeda tidak
+            # menghabiskan kedua slot dengan istilah serumpun (mis. carbon emission
+            # + carbon footprint untuk dua pertanyaan energi yang berbeda).
+            if term in picked or (order and order in used_orders):
+                continue
+            picked.append(term)
+            used_orders.add(order)
+            if len(picked) == 2:
+                break
+        if picked:
+            # Dua istilah digabung dengan OR: AND terlalu ketat dan sering menghasilkan
+            # nol/beberapa hasil saja (mis. MobileNetV3 vs MobileNetV2, yang hampir tak
+            # pernah disebut bersama dalam satu judul). Relevansi tetap disaring terpisah.
+            if len(picked) == 1:
+                return f'all:"{picked[0]}"'
+            return f'all:"{picked[0]}" OR all:"{picked[1]}"'
+    return query
+
+
+# =====================================================================
 # arXiv — preprint CS/ML/AI
 # =====================================================================
 def search_arxiv(query: str, max_results: int = 4) -> list[dict]:
-    """API resmi arXiv (Atom XML). Referensi: export.arxiv.org/api/query."""
-    q = re.sub(r'[&"+]', " ", query).strip()
+    """API resmi arXiv (Atom XML). Referensi: export.arxiv.org/api/query.
+
+    `query` boleh sudah berbentuk siap pakai (`all:"..."` dari arxiv_query) atau teks
+    biasa. Teks biasa diberi `all:` dan kutipnya dibuang; query siap pakai dipakai apa
+    adanya agar frasa (spasi) tetap utuh.
+    """
+    if "all:" in query:
+        q = query.strip()
+    else:
+        q = "all:" + re.sub(r'[&"+]', " ", query).strip()
     url = (
         "https://export.arxiv.org/api/query"
-        f"?search_query=all:{q}&start=0&max_results={max_results}"
+        f"?search_query={q}&start=0&max_results={max_results}"
         "&sortBy=relevance"
     )
     with _client() as c:
@@ -185,24 +455,41 @@ def _dedup(papers: list[dict]) -> list[dict]:
     return out
 
 
-def search_literature(query: str, max_per_provider: int = 4) -> dict:
+def search_literature(query: str, max_per_provider: int = 4, pause: float = 0.0) -> dict:
     """Gabung hasil semua provider. Return dict per provider + flag fallback.
 
     Tidak pernah raise — error per provider ditelan dan dilaporkan di 'errors'.
+    Sumber disaring dulu terhadap istilah topik pertanyaan (lihat is_relevant);
+    hitungan mentah tetap dicatat di 'providers_raw' agar dapat dilaporkan
+    pada Subbab 4.2.1 (jumlah sumber yang ditolak).
+
+    `pause` menambahkan jeda (detik) antarp penyedia. OpenAlex membalas HTTP 429 bila
+    dipanggil terlalu rapat; jalankan dengan pause=1.0 saat mengeksekusi 20 pertanyaan.
     """
-    result: dict[str, Any] = {"providers": {}, "errors": {}, "total": 0}
-    for name, fn in (
-        ("arxiv", search_arxiv),
-        ("crossref", search_crossref),
-        ("openalex", search_openalex),
-    ):
+    result: dict[str, Any] = {"providers": {}, "providers_raw": {}, "filtered_out": {},
+                              "errors": {}, "total": 0, "terms": sorted(query_terms(query))}
+    english = arxiv_query(query)
+    for position, (name, fn, query_text) in enumerate((
+        ("arxiv", search_arxiv, english),
+        ("crossref", search_crossref, query),
+        ("openalex", search_openalex, query),
+    )):
+        if pause and position:
+            time.sleep(pause)
         try:
-            papers = fn(query, max_per_provider)
-            result["providers"][name] = papers
+            papers = fn(query_text, max_per_provider)
+            result["providers_raw"][name] = len(papers)
             result["total"] += len(papers)
+            result["providers"][name] = papers
         except Exception as e:  # jangan biarkan satu provider menggagalkan run
             result["errors"][name] = f"{type(e).__name__}: {e}"[:150]
             result["providers"][name] = []
+            result["providers_raw"][name] = 0
+    terms = query_terms(query)
+    for name in ("arxiv", "crossref", "openalex"):
+        kept, dropped = filter_relevant(result["providers"][name], terms)
+        result["providers"][name] = kept
+        result["filtered_out"][name] = len(dropped)
     # Gabung bergiliran per penyedia (arXiv, Crossref, OpenAlex, arXiv, ...) supaya
     # OpenAlex tidak selalu tersisih ketika prompt hanya memuat 8 sumber pertama.
     merged = _dedup(
@@ -213,7 +500,9 @@ def search_literature(query: str, max_per_provider: int = 4) -> dict:
         ])
     )
     result["merged"] = merged
-    result["fallback_llm"] = result["total"] == 0   # semua gagal -> mode lama
+    result["providers_found"] = {name: len(papers) for name, papers in result["providers"].items()}
+    # semua gagal ATAU semua tersaring -> mode lama (pengetahuan model)
+    result["fallback_llm"] = not merged
     return result
 
 

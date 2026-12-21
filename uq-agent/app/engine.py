@@ -29,6 +29,7 @@ from app.uq import (
 )
 
 TEMPERATURE = 0.7   # wajib > 0; nilai ini variabel eksperimen, dicatat di Bab III
+SEARCH_PAUSE = 1.0  # jeda antarp penyedia literatur (detik) agar OpenAlex tidak 429
 
 
 # =================================================================
@@ -223,7 +224,7 @@ class ResearchEngine:
         if self.use_literature_search:
             try:
                 from app.search import format_for_prompt, search_literature
-                lit = search_literature(question)
+                lit = search_literature(question, pause=SEARCH_PAUSE)
                 if not lit["fallback_llm"]:
                     question = (
                         question + "\n\n" + format_for_prompt(lit["merged"])
@@ -235,6 +236,9 @@ class ResearchEngine:
         s1["literature_search"] = {
             "used": bool(lit and not lit["fallback_llm"]),
             "providers_found": {k: len(v) for k, v in (lit or {}).get("providers", {}).items()},
+            # jumlah mentah dan yang ditolak saringan topik — bahan Subbab 4.2.1
+            "providers_raw": (lit or {}).get("providers_raw", {}),
+            "filtered_out": (lit or {}).get("filtered_out", {}),
             "errors": (lit or {}).get("errors", {}),
             "n_papers_injected": len((lit or {}).get("merged", [])),
         }

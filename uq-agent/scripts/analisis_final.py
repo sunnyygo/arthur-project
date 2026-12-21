@@ -116,12 +116,15 @@ def main(argv: list[str] | None = None) -> int:
            f"- Model: {', '.join(sorted(m for m in info['models'] if m)) or '-'}", ""]
 
     md += ["## Tabel 4.10 Penyedia literatur per eksekusi", "",
-           "| Run | Pertanyaan | Penyedia berhasil | Sumber | Galat |", "|---|---|---|---|---|"]
+           "| Run | Pertanyaan | Penyedia berhasil | Ditolak saringan | Dipakai | Galat |",
+           "|---|---|---|---|---|---|"]
     for run, entry in info["providers"].items():
         ok = ", ".join(f"{k}={v}" for k, v in (entry["providers_found"] or {}).items() if v) or "-"
+        dropped = sum((entry.get("filtered_out") or {}).values())
+        raw = sum((entry.get("providers_raw") or {}).values())
         err = "; ".join(entry["errors"]) or "tidak ada"
         md.append(f"| {run} | {(entry['question'] or '-')[:60]} | {ok} | "
-                  f"{entry['n_papers_injected']} | {err} |")
+                  f"{dropped} dari {raw} | {entry['n_papers_injected']} | {err} |")
     md.append("")
 
     md += ["## Tabel 4.11 Distribusi label", ""] + _counts_table(methods["label_counts"]) + [""]

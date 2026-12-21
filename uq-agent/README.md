@@ -72,6 +72,23 @@ Catatan penting:
   selama instrumen tidak diubah.
 - Bootstrap memakai pengambilan sampel ulang per pertanyaan (bukan per langkah), seed 17.
 
+## Penyaringan sumber (bagian instrumen)
+
+Sebelum masuk prompt, sumber disaring terhadap istilah topik pertanyaan
+(`app/search.py`: `TOPIC_TERMS`, `is_relevant`, `filter_relevant`). Alasannya, arXiv
+nyaris tidak memuat artikel berbahasa Indonesia; tanpa saringan, kata Indonesia yang
+dikirim apa adanya membuat arXiv mengembalikan hasil acak yang tetap dihitung "berhasil",
+sehingga langkah pencarian bisa SALAH karena datanya — bukan karena model ragu.
+
+Aturan yang dibekukan (tulis di Subbab 3.6/4.2.1):
+- Istilah topik diambil dari kamus dua bahasa + istilah teknis yang tertulis di pertanyaan.
+- Frasa cukup 1 kemunculan; kata umum butuh 2; kata spesifik butuh 2 kemunculan berbeda.
+- Query arXiv memakai istilah Inggris paling spesifik (maks. 2, digabung OR), dan huruf
+  asli dipertahankan karena arXiv peka huruf besar/kecil.
+- Jumlah sumber mentah (`providers_raw`) dan yang ditolak (`filtered_out`) dicatat di trace,
+  jadi Subbab 4.2.1 bisa melaporkan berapa sumber yang dibuang.
+- Kamus ini **wajib ikut dibekukan** bersama parameter lain sebelum eksekusi 20 pertanyaan.
+
 ## Jalankan di VS Code (Windows / macOS / Linux)
 1. Install **Python 3.11+**, **Node.js 18+** (untuk uji UI), dan VS Code.
 2. Ekstrak ZIP, lalu buka folder **`uq-agent`** di VS Code (`File → Open Folder`).
