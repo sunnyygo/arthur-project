@@ -12,20 +12,32 @@ Agent riset 4 tahap (pencarian → ekstraksi → sintesis → penyimpulan) yang 
 
 Satu langkah = 5 pemanggilan model (1 keluaran asli + 3 pengulangan + 1 elisitasi keyakinan).
 
+## Dua tampilan
+- **Pengguna** `GET /` → hanya yang perlu diketahui pengguna: jawaban, tingkat keyakinan
+  (cukup yakin / perlu dicek / kurang yakin), panduan verifikasi, dan sumber. Skor VC, SC,
+  VC+SC, pengulangan, dan trace tidak pernah dikirim ke klien.
+- **Penelitian** `GET /penelitian` (HTTP Basic auth dari `UQ_RESEARCH_USER` /
+  `UQ_RESEARCH_PASSWORD` di `.env`) → confidence trace lengkap: VC saja, SC saja, VC + SC per
+  langkah, 3 pengulangan, jawaban mentah keyakinan, unduh Confidence Trace (JSON), label
+  ground truth, serta analisis 3 pengukuran (ECE, Brier, Precision, Recall, F1, bootstrap).
+  Tanpa kredensial: 401; env belum diisi: 503.
+
 ## Struktur
 ```
 app/uq.py        # konstanta beku, pembacaan angka keyakinan, 4 pembanding konsistensi, skor, kategori
 app/engine.py    # pipeline 4 tahap, pengulangan konteks identik, prompt, trace, backend model + tiruan
 app/search.py    # penelusuran arXiv, Crossref, OpenAlex; dedup; penyusunan konteks
-app/main.py      # API FastAPI: /api/health, /api/run, /
-app/static/index.html  # antarmuka web: panel trace, riwayat localStorage, unduh Confidence Trace
-tests/           # 50 unit test (test_uq 23, test_engine 9, test_api 6, test_search 12)
+app/analysis.py  # ECE, Brier, Precision/Recall/F1, paired cluster bootstrap
+app/main.py      # API FastAPI: publik (/) + penelitian privat (/penelitian)
+app/static/index.html     # UI pengguna
+app/static/research.html  # dashboard penelitian (basic auth)
+tests/           # unit test (pytest + node)
 e2e_test.py      # uji ujung ke ujung dengan API model sebenarnya
 data/questions.json    # 20 pertanyaan penelitian (Tabel 4.1) — bahan uji tetap
 ```
 
 ## Jalankan di VS Code (Windows / macOS / Linux)
-1. Install **Python 3.11+** dan VS Code.
+1. Install **Python 3.11+**, **Node.js 18+** (untuk uji UI), dan VS Code.
 2. Ekstrak ZIP, lalu buka folder **`uq-agent`** di VS Code (`File → Open Folder`).
 3. Buka terminal VS Code (`Terminal → New Terminal`), buat virtual environment:
 
@@ -45,25 +57,27 @@ data/questions.json    # 20 pertanyaan penelitian (Tabel 4.1) — bahan uji teta
    pip install -r requirements.txt
    ```
 
-4. Salin `.env.example` menjadi `.env`, lalu isi `UQ_LLM_API_KEY` (Gemini API key).
-   Default: `UQ_LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai`,
-   `UQ_LLM_MODEL=gemini-3.1-flash-lite`. Tanpa API key, sistem memakai backend tiruan (mock).
+4. Salin `.env.example` menjadi `.env`, isi `UQ_LLM_API_KEY` (Gemini API key) dan ganti
+   `UQ_RESEARCH_USER` / `UQ_RESEARCH_PASSWORD`. Tanpa API key, sistem memakai backend tiruan.
 5. Jalankan server:
    ```bash
    python -m uvicorn app.main:app --reload
    ```
-   Buka `http://127.0.0.1:8000`.
+   Buka `http://127.0.0.1:8000` (pengguna) atau `http://127.0.0.1:8000/penelitian` (penelitian).
 
 ## Tes
 ```bash
-python -m pytest tests/ -q        # 50 unit test
+python -m pytest tests/ -q        # unit test Python
+node --test tests/uq-ui.test.js   # uji UI
 python -u e2e_test.py             # uji ujung ke ujung (butuh API key, memakai kuota)
 ```
 
 ## Eksekusi 20 pertanyaan (Tabel 4.9)
-1. Jalankan Q01–Q20 satu kali lewat antarmuka (daftar di `data/questions.json`).
+1. Buka `/penelitian`, jalankan Q01–Q20 satu kali (daftar di `data/questions.json`).
 2. Setiap eksekusi: klik **Unduh Confidence Trace**, simpan sebagai `run_01.json` … `run_20.json`.
 3. Riwayat tersimpan di `localStorage` peramban (maks. 50 eksekusi); server tidak menyimpan hasil.
+4. Isi kolom ground truth (BENAR/SALAH) lalu **Ekspor CSV perbandingan 3 pengukuran** untuk
+   bahan Tabel 4.12–4.16.
 
 ## Catatan desain
 - Modul UQ adalah penyadap pasif: mengukur tanpa mengubah keluaran agent.

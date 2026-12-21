@@ -22,9 +22,10 @@ from app.uq import (
     THRESHOLD_OK,
     THRESHOLD_WARN,
     alert_level,
-    combine_score,
     consistency_for_stage,
     verbalized_confidence,
+    verbalized_confidence_with_status,
+    score_variants,
 )
 
 TEMPERATURE = 0.7   # wajib > 0; nilai ini variabel eksperimen, dicatat di Bab III
@@ -163,20 +164,27 @@ class ResearchEngine:
 
     # ----- pengukuran UQ pada satu tahap: penyadap pasif -----
     def _measure_step(self, stage: str, context: str) -> dict:
-        output = self._call_stage(stage, context)          # 1 pemanggilan asli
-        reps = [self._call_stage(stage, context) for _ in range(N_REPEAT)]  # 3 pengulangan konteks identik
+        output = self._call_stage(stage, context)          # keluaran asli untuk dinilai/di-label
+        reps = [self._call_stage(stage, context) for _ in range(N_REPEAT)]  # tepat 3 keluaran SC
         vc_raw = self._ask_confidence(output)
-        vc = verbalized_confidence(vc_raw)
-        cons = consistency_for_stage(stage, self._normalize_runs(stage, [output] + reps))
-        score = combine_score(vc=vc, cons=cons, alpha=ALPHA)
+        vc, parse_ok = verbalized_confidence_with_status(vc_raw)
+        cons = consistency_for_stage(stage, self._normalize_runs(stage, reps))
+        scores = score_variants(vc=vc, sc=cons, alpha=ALPHA)
+        measurements = {
+            method: {"score": round(score, 4), "alert": alert_level(score)}
+            for method, score in scores.items()
+        }
+        score = scores["vc_sc"]
         return {
             "stage": stage,
             "input_context": context,
             "output": output,
             "repetitions": reps,
             "verbalized_raw": vc_raw[:200],
+            "parse_ok": parse_ok,
             "verbalized_confidence": round(vc, 4),
             "consistency": round(cons, 4),
+            "measurements": measurements,
             "score": round(score, 4),
             "alert": alert_level(score),
             "n_calls": 1 + N_REPEAT + 1,  # asli + pengulangan + tanya keyakinan
@@ -201,8 +209,9 @@ class ResearchEngine:
         return runs  # sintesis & penyimpulan: teks langsung
 
     # ----- alur skenario lengkap: pencarian -> ekstraksi -> sintesis -> penyimpulan -----
-    def run_scenario(self, question: str) -> dict:
+    def run_scenario(self, question: str, scenario_id: str | None = None) -> dict:
         run_id = uuid.uuid4().hex[:12]
+        scenario_id = scenario_id or hashlib.sha256(question.strip().encode("utf-8")).hexdigest()[:16]
         t0 = time.time()
         steps: list[dict] = []
 
@@ -236,8 +245,13 @@ class ResearchEngine:
         s4 = self._measure_step("penyimpulan", s3["output"])
         steps.append(s4)
 
+        for index, step in enumerate(steps, start=1):
+            step["scenario_id"] = scenario_id
+            step["step_index"] = index
+
         return {
             "run_id": run_id,
+            "scenario_id": scenario_id,
             "scenario": question,
             "model": self.model,
             "temperature": getattr(self.backend, "temperature", TEMPERATURE),
