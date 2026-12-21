@@ -397,6 +397,14 @@ const STAGE_LABEL = { pencarian: '1. Pencarian Sumber', ekstraksi: '2. Ekstraksi
 function esc(s) { return (s ?? '').toString().replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]); }
 function colorFor(score) { return score >= 0.75 ? 'var(--ok)' : score >= 0.50 ? 'var(--warn)' : 'var(--bad)'; }
 function alertLabel(score) { return score >= 0.75 ? 'OK' : score >= 0.50 ? 'PERLU DICEK' : 'PRIORITAS DICEK'; }
+function stepMeasurements(s) {
+  // VC saja, SC saja, dan gabungan dihitung terpisah; trace lama tanpa `measurements` tetap terpisah.
+  const m = s.measurements || {};
+  const vc = m.vc_only?.score ?? s.verbalized_confidence ?? 0;
+  const sc = m.sc_only?.score ?? s.consistency ?? 0;
+  const combined = m.vc_sc?.score ?? s.score ?? (0.4 * vc + 0.6 * sc);
+  return { vc_only: vc, sc_only: sc, vc_sc: combined };
+}
 function badgeClass(alert) { return alert.startsWith('OK') ? 'OK' : alert.startsWith('PERLU') ? 'PERLU' : 'TIDAK'; }
 function fmtTime(ts) {
   if (!ts) return '-';
@@ -660,11 +668,11 @@ function addAgentMsg(t) {
       <div class="conclusion anim-in">${formatOutput(lastStage, conclusion)}</div>
       ${litHtml(t)}
       ${t.steps.map((s, i) => {
-        const measures = s.measurements || {};
-        const labels = { vc_only: 'VC saja', sc_only: 'SC saja', vc_sc: 'VC + SC' };
+        const measures = stepMeasurements(s);
+        const labels = { vc_only: 'VC saja (keyakinan model)', sc_only: 'SC saja (3 pengulangan)', vc_sc: 'VC + SC (0,4·VC + 0,6·SC)' };
         const rows = Object.entries(labels).map(([key, label]) => {
-          const item = measures[key] || { score: s.score, alert: s.alert };
-          return `<tr><td>${label}</td><td>${(item.score * 100).toFixed(1)}%</td><td><span class="badge ${badgeClass(alertLabel(item.score))}">${esc(alertLabel(item.score))}</span></td></tr>`;
+          const score = measures[key];
+          return `<tr><td>${label}</td><td>${(score * 100).toFixed(1)}%</td><td><span class="badge ${badgeClass(alertLabel(score))}">${esc(alertLabel(score))}</span></td></tr>`;
         }).join('');
         const groundTruth = getGroundTruth(t.run_id, i + 1);
         return `
