@@ -69,7 +69,9 @@ TOPIC_TERMS: dict[str, dict[str, list[str]]] = {
     "penalaran matematika": {"en": ["mathematical reasoning"], "id": []},
     "halusinasi": {"en": ["hallucination"], "id": ["halusinasi"]},
     "kalibrasi": {"en": ["calibration"], "id": ["kalibrasi"]},
-    "keyakinan": {"en": ["confidence"], "id": ["keyakinan"]},
+    "keyakinan": {"en": ["confidence", "verbalized confidence"], "id": ["keyakinan"]},
+    "confidence": {"en": ["verbalized confidence", "confidence"], "id": []},
+    "verbalized": {"en": ["verbalized confidence"], "id": []},
     "probabilitas token": {"en": ["token probability"], "id": ["probabilitas token"]},
     "estimasi ketidakpastian": {"en": ["uncertainty estimation", "uncertainty quantification"], "id": ["estimasi ketidakpastian"]},
     "ketidakpastian": {"en": ["uncertainty"], "id": ["ketidakpastian"]},
@@ -133,6 +135,14 @@ BROAD_EN = {
 
 _LATIN_TOKEN = re.compile(r"[A-Za-z][A-Za-z0-9\-]{2,}")
 
+# Kata fungsi bahasa Inggris: dibuang bila pertanyaan ditulis dalam bahasa Inggris.
+_EN_STOPWORDS = {
+    "the", "and", "for", "with", "does", "how", "what", "why", "when", "which",
+    "are", "was", "were", "has", "have", "can", "not", "from", "into", "that",
+    "this", "than", "its", "their", "between", "about", "work", "works", "using",
+    "use", "used", "based", "more", "most", "such", "also", "may", "might",
+}
+
 # Kata fungsi / kata umum bahasa Indonesia: tidak boleh dijadikan istilah topik,
 # karena hampir setiap judul artikel Indonesia memuatnya ("Pengaruh ... terhadap ...").
 _ID_STOPWORDS = {
@@ -149,7 +159,20 @@ _ID_STOPWORDS = {
 
 # Akhiran khas bahasa Indonesia: dipakai untuk mengenali kata Indonesia yang tidak
 # ada di daftar stopword, agar tidak ikut dikirim ke arXiv sebagai query.
-_ID_SUFFIXES = ("kan", "nya", "lah", "kah", "pun", "an", "ur", "uk")
+_ID_SUFFIXES = ("kan", "nya", "lah", "kah", "pun", "an", "ur", "uk", "ik")
+
+# Istilah yang sudah cukup kuat bila muncul sekali: tidak mungkin muncul kebetulan
+# di bidang lain ("verbalized" hanya dipakai di literatur kalibrasi LLM).
+STRONG_TERMS = {
+    "verbalized", "hallucination", "mobilenetv3", "mobilenetv2", "gamifikasi",
+    "temperaturescaling", "temperature scaling", "self-consistency",
+    "retrieval-augmented", "retrieval augmented",
+}
+
+
+def _is_indonesian_word(token: str) -> bool:
+    low = token.lower()
+    return low.isascii() and any(low.endswith(suffix) for suffix in _ID_SUFFIXES)
 
 
 def _looks_technical(token: str) -> bool:
@@ -183,12 +206,24 @@ def _normalize(text: str) -> str:
     return re.sub(r"\s+", " ", (text or "").lower()).strip()
 
 
-def query_terms(query: str) -> set[str]:
-    """Istilah topik dua bahasa dari pertanyaan.
+def _is_indonesian(text: str) -> bool:
+    """Perkiraan kasar: ada kata fungsi bahasa Indonesia khas."""
+    low = _normalize(text)
+    markers = ("apa", "apakah", "bagaimana", "mengapa", "yang", "dan", "itu", "pada",
+               "untuk", "dengan", "tidak", "bisa", "dari", "terhadap", "atau")
+    return any(re.search(rf"\b{re.escape(m)}\b", low) for m in markers)
 
-    Menggabungkan padanan Inggris (untuk menyaring sumber internasional) dan padanan
-    Indonesia (untuk menyaring sumber berbahasa Indonesia seperti di Crossref/OpenAlex),
-    ditambah istilah teknis yang memang tertulis latin di pertanyaan (MobileNetV3, dsb).
+
+def query_terms(query: str) -> set[str]:
+    """Istilah topik dari pertanyaan — kamus sebagai PENINGKAT, bukan gerbang.
+
+    Tiga sumber istilah:
+    1. Padanan Inggris + Indonesia dari kamus (untuk pertanyaan Indonesia yang dikenali).
+    2. Istilah teknis latin (ada angka/huruf besar/tanda hubung) di pertanyaan.
+    3. Pertanyaan berbahasa Inggris: kata isi latinnya dipakai apa adanya.
+
+    Kata Indonesia biasa TIDAK dijadikan istilah: judul sumber berbahasa Inggris tak akan
+    cocok, dan tanpa istilah semua sumber justru dibiarkan lewat (lihat is_relevant).
     """
     low = _normalize(query)
     terms: set[str] = set()
@@ -196,17 +231,30 @@ def query_terms(query: str) -> set[str]:
         if indo in low:
             terms.update(pair["en"])
             terms.update(pair["id"])
+    english_question = not _is_indonesian(query)
     for token in _LATIN_TOKEN.findall(query or ""):
         token_low = token.lower()
         if token_low in _ID_STOPWORDS:
             continue
         if token_low in TOPIC_TERMS:
+            # kata latin yang memang punya entri kamus (mis. "confidence")
             terms.update(TOPIC_TERMS[token_low]["en"])
             terms.update(TOPIC_TERMS[token_low]["id"])
-        elif _looks_technical(token) or token_low.isascii() and token_low.isalpha() and len(token_low) >= 6:
+            continue
+        if _looks_technical(token):
             terms.add(token_low)
-            if _looks_technical(token):
-                terms.add(token)      # huruf asli (MobileNetV3) untuk judul sumber
+            terms.add(token)          # huruf asli (MobileNetV3) untuk judul sumber
+        elif token_low in _ID_TOPIC_WORDS:
+            # istilah Indonesia: hanya dipakai untuk mencocokkan judul sumber Indonesia
+            terms.add(token_low)
+        elif english_question and token_low not in _EN_STOPWORDS and len(token_low) >= 4:
+            # pertanyaan berbahasa Inggris: kata isinya dipakai apa adanya
+            terms.add(token_low)
+        # Kata latin di pertanyaan Indonesia hanya dipakai bila ada di kamus
+        # (ditangani di atas) atau berbentuk teknis. Kata latin lain sengaja TIDAK
+        # dijadikan istilah: bahasa Indonesia dan Inggris tak dapat dibedakan dengan
+        # andal per kata ("jaringan" vs "confidence"), dan bila salah tebak seluruh
+        # sumber terbuang. Jaring pengaman di search_literature menangani kasus ini.
     return terms
 
 
@@ -221,20 +269,22 @@ def is_relevant(paper: dict, terms: set[str]) -> bool:
     if not terms:
         return True
     haystack = _normalize(f"{paper.get('title', '')} {paper.get('abstract', '')}").replace("-", " ")
+    # Istilah panjang/teknis dianggap bukti kuat sendiri: "verbalized" atau "confidence"
+    # yang muncul di judul sudah menandakan sumbernya menyentuh topik.
     hits = 0
     for term in terms:
         needle = term.lower().replace("-", " ")
-        if " " in needle and needle not in GENERIC_TERMS:
-            if needle in haystack:
-                return True
-            continue
         if needle in GENERIC_TERMS:
             if haystack.count(needle) >= 2:
                 return True
             continue
+        if " " in needle:
+            if needle in haystack:
+                return True
+            continue
         if needle in haystack:
             hits += 1
-            if hits >= 2:
+            if hits >= 2 or needle in STRONG_TERMS:
                 return True
     return False
 
@@ -300,6 +350,9 @@ def arxiv_query(query: str) -> str:
             if len(picked) == 1:
                 return f'all:"{picked[0]}"'
             return f'all:"{picked[0]}" OR all:"{picked[1]}"'
+    # Tanpa padanan kamus, query asli dipakai. Pertanyaan Inggris cocok dengan isi arXiv;
+    # pertanyaan Indonesia memang kurang cocok, tapi hasilnya tetap disaring is_relevant
+    # dan kegagalannya tercatat di trace, bukan disembunyikan.
     return query
 
 
@@ -467,7 +520,8 @@ def search_literature(query: str, max_per_provider: int = 4, pause: float = 0.0)
     dipanggil terlalu rapat; jalankan dengan pause=1.0 saat mengeksekusi 20 pertanyaan.
     """
     result: dict[str, Any] = {"providers": {}, "providers_raw": {}, "filtered_out": {},
-                              "errors": {}, "total": 0, "terms": sorted(query_terms(query))}
+                              "_raw": {}, "errors": {}, "total": 0,
+                              "terms": sorted(query_terms(query)), "filter_disabled": False}
     english = arxiv_query(query)
     for position, (name, fn, query_text) in enumerate((
         ("arxiv", search_arxiv, english),
@@ -481,15 +535,26 @@ def search_literature(query: str, max_per_provider: int = 4, pause: float = 0.0)
             result["providers_raw"][name] = len(papers)
             result["total"] += len(papers)
             result["providers"][name] = papers
+            result["_raw"][name] = papers
         except Exception as e:  # jangan biarkan satu provider menggagalkan run
             result["errors"][name] = f"{type(e).__name__}: {e}"[:150]
             result["providers"][name] = []
+            result["_raw"][name] = []
             result["providers_raw"][name] = 0
     terms = query_terms(query)
     for name in ("arxiv", "crossref", "openalex"):
         kept, dropped = filter_relevant(result["providers"][name], terms)
         result["providers"][name] = kept
         result["filtered_out"][name] = len(dropped)
+    # Jaring pengaman: bila saringan membuang SEMUA sumber padahal penyedia mengembalikan
+    # hasil, anggap istilah topiknya tidak memadai (mis. pertanyaan di luar kamus) dan
+    # pakai hasil mentahnya. Membiarkan pencarian kosong membuat langkah berikutnya SALAH
+    # karena data, bukan karena keraguan model — itu mengotori pengukuran.
+    if terms and not any(result["providers"].values()) and result["total"]:
+        for name in ("arxiv", "crossref", "openalex"):
+            result["providers"][name] = result["_raw"].get(name, [])
+            result["filtered_out"][name] = 0
+        result["filter_disabled"] = True
     # Gabung bergiliran per penyedia (arXiv, Crossref, OpenAlex, arXiv, ...) supaya
     # OpenAlex tidak selalu tersisih ketika prompt hanya memuat 8 sumber pertama.
     merged = _dedup(

@@ -122,8 +122,8 @@ class TestQueryTerms:
         assert "confidence" in terms
         assert "calibration" in terms
         assert "language model" in terms
-        # ... dan istilah latin yang tertulis di pertanyaan itu sendiri
-        assert "verbalized" in terms
+        # ... dan frasa teknis utuh, bukan potongan kata
+        assert "verbalized confidence" in terms
 
     def test_padanan_indonesia_ikut_diambil(self):
         """Sumber berbahasa Indonesia (Crossref/OpenAlex) harus tetap lolos saringan."""
@@ -350,14 +350,17 @@ class TestSearchLiteratureRelevance:
         assert [p["title"] for p in r["merged"]] == ["Temperature Scaling for Calibration"]
 
     def test_semua_tersaring_jadi_fallback_llm(self, monkeypatch):
+        """Penyedia mengembalikan hasil tapi TAK ADA yang cocok -> jaring pengaman aktif."""
         import app.search as s
         monkeypatch.setattr(s, "search_arxiv", lambda q, m: [
             {"title": "Partition function of monatomic ideal gas", "abstract": "", "authors": [], "url": "a"}])
         monkeypatch.setattr(s, "search_crossref", lambda q, m: [])
         monkeypatch.setattr(s, "search_openalex", lambda q, m: [])
         r = s.search_literature("Apakah temperature scaling memperbaiki kalibrasi?")
-        assert r["merged"] == []
-        assert r["fallback_llm"] is True
+        # jaring pengaman: sumber mentah dipakai, bukan dikosongkan
+        assert r["filter_disabled"] is True
+        assert len(r["merged"]) == 1
+        assert r["fallback_llm"] is False
 
     def test_jeda_antar_penyedia_untuk_hindari_429(self, monkeypatch):
         """OpenAlex membalas 429 bila dipanggil rapat; jeda mengurangi risikonya."""
@@ -369,6 +372,86 @@ class TestSearchLiteratureRelevance:
         monkeypatch.setattr(s, "search_openalex", lambda q, m: [])
         s.search_literature("q", pause=1.0)
         assert calls == [1.0, 1.0]        # jeda sebelum Crossref dan OpenAlex
+
+
+# ------------------------------------------------------- pertanyaan umum
+class TestPertanyaanDiLuarKamus:
+    """Kamus adalah PENINGKAT, bukan gerbang: pertanyaan di luar kamus harus tetap jalan."""
+
+    def test_kata_indonesia_panjang_tidak_menyaring_semua(self):
+        """Regresi: dulu istilah 'jaringan/syaraf/tiruan' membuang SEMUA sumber."""
+        from app.search import filter_relevant, query_terms
+        terms = query_terms("Apa itu jaringan syaraf tiruan?")
+        papers = [{"title": "A Survey of Artificial Neural Networks", "abstract": "neural nets"}]
+        kept, dropped = filter_relevant(papers, terms)
+        assert kept == papers and dropped == []
+
+    def test_kata_is_a_inggris_di_pertanyaan_indonesia_lewat_kamus(self):
+        """'confidence' pada 'kalibrasi verbalized confidence' tetap jadi istilah lewat kamus."""
+        from app.search import is_relevant, query_terms
+        terms = query_terms("Bagaimana kalibrasi verbalized confidence pada model bahasa besar?")
+        paper = {"title": "Verbalized Confidence Calibration in LLMs", "abstract": ""}
+        assert is_relevant(paper, terms) is True
+
+    def test_tanpa_padanan_inggris_tidak_menyaring(self, monkeypatch):
+        """Pertanyaan Indonesia di luar kamus: jangan buang semua sumber (dulu 0 sumber)."""
+        import app.search as s
+        monkeypatch.setattr(s, "search_arxiv", lambda q, m: [
+            {"title": "A Survey of Artificial Neural Networks", "abstract": "neural nets", "authors": [], "url": "a"},
+            {"title": "Blockchain Consensus Mechanisms", "abstract": "proof of work", "authors": [], "url": "b"},
+        ])
+        monkeypatch.setattr(s, "search_crossref", lambda q, m: [])
+        monkeypatch.setattr(s, "search_openalex", lambda q, m: [])
+        r = s.search_literature("Apa itu jaringan syaraf tiruan?")
+        assert len(r["merged"]) == 2            # tidak dibuang
+        assert r["fallback_llm"] is False       # tetap ada bahan untuk model
+
+    def test_jaring_pengaman_bila_saringan_buang_semua(self, monkeypatch):
+        """Saringan yang membuang semua sumber = sinyal saringannya salah, bukan sumbernya."""
+        import app.search as s
+        monkeypatch.setattr(s, "query_terms", lambda q: {"syarat-yang-tak-akan-cocok-xyz"})
+        monkeypatch.setattr(s, "search_arxiv", lambda q, m: [
+            {"title": "A Survey of Artificial Neural Networks", "abstract": "", "authors": [], "url": "a"}])
+        monkeypatch.setattr(s, "search_crossref", lambda q, m: [])
+        monkeypatch.setattr(s, "search_openalex", lambda q, m: [])
+        r = s.search_literature("Apa itu jaringan syaraf tiruan?")
+        assert r["filter_disabled"] is True
+        assert len(r["merged"]) == 1          # sumber mentah dipakai
+        assert r["filtered_out"]["arxiv"] == 0
+        assert r["fallback_llm"] is False
+
+    def test_jaring_pengaman_tidak_aktif_bila_penyedia_memang_kosong(self, monkeypatch):
+        import app.search as s
+        monkeypatch.setattr(s, "query_terms", lambda q: {"xyz"})
+        monkeypatch.setattr(s, "search_arxiv", lambda q, m: [])
+        monkeypatch.setattr(s, "search_crossref", lambda q, m: [])
+        monkeypatch.setattr(s, "search_openalex", lambda q, m: [])
+        r = s.search_literature("q")
+        assert r["filter_disabled"] is False
+        assert r["fallback_llm"] is True
+
+    def test_istilah_teknis_tetap_menyaring(self, monkeypatch):
+        """Sebaliknya: kalau ada istilah teknis, saringan tetap bekerja."""
+        import app.search as s
+        monkeypatch.setattr(s, "search_arxiv", lambda q, m: [
+            {"title": "LSTM for Time Series", "abstract": "", "authors": [], "url": "a"},
+            {"title": "Quantum Superfluids", "abstract": "", "authors": [], "url": "b"},
+        ])
+        monkeypatch.setattr(s, "search_crossref", lambda q, m: [])
+        monkeypatch.setattr(s, "search_openalex", lambda q, m: [])
+        r = s.search_literature("Apa itu LSTM?")
+        assert [p["title"] for p in r["merged"]] == ["LSTM for Time Series"]
+
+    def test_pertanyaan_inggris_tetap_menyaring(self, monkeypatch):
+        import app.search as s
+        monkeypatch.setattr(s, "search_arxiv", lambda q, m: [
+            {"title": "Photosynthesis in Plants", "abstract": "", "authors": [], "url": "a"},
+            {"title": "Quantum Superfluids", "abstract": "", "authors": [], "url": "b"},
+        ])
+        monkeypatch.setattr(s, "search_crossref", lambda q, m: [])
+        monkeypatch.setattr(s, "search_openalex", lambda q, m: [])
+        r = s.search_literature("How does photosynthesis work in plants?")
+        assert [p["title"] for p in r["merged"]] == ["Photosynthesis in Plants"]
 
 
 # -------------------------------------------------------search_literature
