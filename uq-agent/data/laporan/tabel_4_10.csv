@@ -1,0 +1,21 @@
+﻿run,pertanyaan,tanggal,penyedia_berhasil,sumber_mentah,ditolak_saringan,dipakai,gangguan
+a08d1c102ce2,Apakah self-consistency sampling meningkatkan akurasi penalaran model ,2026-12-22T00:51:46+00:00,arxiv=4,4,0,4,openalex: 429
+c6f44cf6df1b,Bagaimana pengaruh retrieval-augmented generation terhadap tingkat hal,2026-12-22T00:53:46+00:00,arxiv=4,4,0,4,openalex: 429
+32c2d8c41a82,Apakah chain-of-thought prompting meningkatkan kinerja model bahasa pa,2026-12-22T00:55:05+00:00,arxiv=4,5,1,4,openalex: 429
+5fc6d6a7e918,Bagaimana efektivitas transfer learning pada klasifikasi citra dengan ,2026-12-22T00:56:08+00:00,arxiv=3,4,1,3,openalex: 429
+041199ddb22f,Bagaimana pengaruh augmentasi data terhadap ketahanan model klasifikas,2026-12-22T00:56:57+00:00,arxiv=4,4,0,4,openalex: 429
+197924799fac,Bagaimana pengaruh pembelajaran daring terhadap prestasi belajar mahas,2026-12-22T00:58:00+00:00,"arxiv=4,crossref=1",5,0,5,openalex: 429
+987c3a97af86,Apakah pemasangan panel surya atap menurunkan emisi karbon rumah tangg,2026-12-22T00:59:01+00:00,arxiv=4,4,0,4,openalex: 429
+f75289fd30ae,Bagaimana pengaruh perubahan iklim terhadap hasil panen padi?,2026-12-22T01:00:35+00:00,"arxiv=4,crossref=1",5,0,5,openalex: 429
+3a02112dd069,Bagaimana emisi karbon kendaraan listrik sepanjang siklus hidupnya dib,2026-12-22T01:01:12+00:00,arxiv=4,4,0,4,openalex: 429
+d7fe8e1a51c4,Bagaimana pengaruh penerapan Internet of Things terhadap efisiensi pen,2026-12-22T01:02:54+00:00,arxiv=4,5,1,4,openalex: 429
+6a93c0e09bb4,Apakah temperature sampling yang lebih tinggi menurunkan konsistensi j,2026-12-22T08:27:56+00:00,arxiv=4,4,0,4,openalex: 429
+ae41946310fa,Bagaimana kalibrasi verbalized confidence pada model bahasa besar diba,2026-12-22T08:40:06+00:00,arxiv=4,4,0,4,openalex: 429
+ecf883087fc2,Apakah temperature scaling memperbaiki kalibrasi jaringan saraf dalam ,2026-12-22T08:40:54+00:00,arxiv=4,4,0,4,openalex: 429
+a9748bc8c845,Bagaimana pengaruh ukuran model terhadap kemampuan in-context learning,2026-12-22T08:43:14+00:00,arxiv=4,5,1,4,openalex: 429
+3bce9a0f5695,Apakah penggabungan beberapa metode estimasi ketidakpastian meningkatk,2026-12-22T08:47:07+00:00,arxiv=4,5,1,4,openalex: 429
+986f380f7fa4,Bagaimana MobileNetV3 dibandingkan MobileNetV2 dalam akurasi dan efisi,2026-12-22T08:48:20+00:00,arxiv=4,4,0,4,crossref: 429; openalex: 429
+70f6deb716bf,Bagaimana pengaruh teknik oversampling SMOTE terhadap kinerja klasifik,2026-12-22T08:53:18+00:00,"arxiv=4,crossref=2",6,0,6,openalex: 429
+c75f0a13e2fe,Bagaimana kinerja model berbasis transformer dibandingkan LSTM pada pe,2026-12-22T08:55:12+00:00,arxiv=4,4,0,4,openalex: 429
+6c106b7809d5,Bagaimana pengaruh gamifikasi terhadap motivasi belajar siswa sekolah ,2026-12-22T08:59:40+00:00,"arxiv=4,crossref=1",5,0,5,openalex: 429
+48a70cfd5348,Apakah fine-tuning model bahasa pralatih meningkatkan akurasi klasifik,2026-12-22T09:01:01+00:00,arxiv=4,4,0,4,openalex: 429

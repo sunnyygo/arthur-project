@@ -1,0 +1,10 @@
+﻿berkas_uji,cakupan,jumlah,hasil
+tests/test_analysis.py,"ECE termasuk skor tepat di batas kelompok, Brier, P/R/F1, bootstrap",5,Lulus
+tests/test_api.py,"pemeriksaan kesehatan, pelaksanaan penelitian, otentikasi, galat model, antarmuka",19,Lulus
+tests/test_engine.py,"empat tahap berurutan, konteks pengulangan identik, kelengkapan trace, backend tiruan",13,Lulus
+tests/test_metodologi.py,kesesuaian sistem dengan klaim metodologis Bab III dan IV,11,Lulus
+tests/test_reporting.py,"pengumpulan trace, penyusunan Tabel 4.2/4.10–4.16, reliability diagram",5,Lulus
+tests/test_search.py,"dedup, penyusunan konteks, rekonstruksi abstrak, saringan topik, query arXiv, jeda 429",47,Lulus
+tests/test_uq.py,"pembacaan angka keyakinan, empat pembanding konsistensi, skor, ambang",25,Lulus
+Total,,125,Lulus
+tests/uq-ui.test.js,validasi perbandingan tiga cara (Node),1,Lulus

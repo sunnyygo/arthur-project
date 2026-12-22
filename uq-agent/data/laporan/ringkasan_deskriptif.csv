@@ -1,0 +1,16 @@
+﻿tahap,metode,n,min,rata,median,maks,ditandai,pct_ditandai
+Pencarian sumber,VC saja,20,0.95,0.988,1.0,1.0,0,0.0
+Pencarian sumber,SC saja,20,0.0,0.674,1.0,1.0,9,45.0
+Pencarian sumber,VC + SC,20,0.4,0.799,0.99,1.0,9,45.0
+Ekstraksi informasi,VC saja,20,0.95,0.976,0.99,1.0,0,0.0
+Ekstraksi informasi,SC saja,20,0.333,0.333,0.333,0.333,20,100.0
+Ekstraksi informasi,VC + SC,20,0.58,0.591,0.596,0.6,20,100.0
+Sintesis,VC saja,20,0.9,0.96,0.95,1.0,0,0.0
+Sintesis,SC saja,20,0.473,0.719,0.699,0.906,13,65.0
+Sintesis,VC + SC,20,0.664,0.815,0.805,0.923,2,10.0
+Penyimpulan,VC saja,20,0.9,0.948,0.95,1.0,0,0.0
+Penyimpulan,SC saja,20,0.333,0.917,1.0,1.0,4,20.0
+Penyimpulan,VC + SC,20,0.58,0.929,0.98,1.0,1,5.0
+Semua tahap,VC saja,80,0.9,0.968,0.95,1.0,0,0.0
+Semua tahap,SC saja,80,0.0,0.661,0.679,1.0,46,57.5
+Semua tahap,VC + SC,80,0.4,0.784,0.79,1.0,32,40.0

@@ -1,0 +1,9 @@
+﻿parameter,nilai,peran
+Bobot verbalized confidence,0.4,pemberat sinyal pertama
+Bobot konsistensi,0.6,pemberat sinyal kedua
+Ambang OK,0.75,batas bawah kategori OK
+Ambang PERLU DICEK,0.5,batas bawah kategori PERLU DICEK
+Jumlah pengulangan,3,pengulangan konteks identik
+Temperature,0.7,menjaga pengulangan tidak identik
+Model,gemini-3.1-flash-lite,titik akhir kompatibel OpenAI
+Pemanggilan per langkah,5,1 asli + 3 pengulangan + 1 elisitasi

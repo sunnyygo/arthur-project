@@ -1,0 +1,10 @@
+﻿berkas,baris,isi
+app/uq.py,176,"konstanta beku, pembacaan angka keyakinan, empat pembanding konsistensi, skor, kategori"
+app/engine.py,270,"pipeline empat tahap, pengulangan konteks identik, prompt, trace, backend"
+app/search.py,615,"penelusuran arXiv/Crossref/OpenAlex, saringan topik, dedup, penyusunan konteks"
+app/analysis.py,152,"ECE, Brier, Precision/Recall/F1, bootstrap berpasangan"
+app/reporting.py,279,"pengumpulan trace, Tabel 4.2/4.10–4.16, reliability diagram"
+app/main.py,185,"API FastAPI: publik dan penelitian, penanganan galat model"
+app/static/index.html,504,antarmuka pengguna
+app/static/research.html,919,"dashboard penelitian: tiga cara, label, unduh trace"
+scripts/*.py,966,"alur pengujian: uji kering, eksekusi batch, lembar label, analisis, gambar"

@@ -4,4 +4,4 @@
 __pycache__/
 *.pyc
 .venv/
-data/runs/
+data/runs_arsip_uji/
