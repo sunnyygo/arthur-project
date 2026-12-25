@@ -82,6 +82,15 @@ def test_kalau_model_menjawab_kosong_pakai_sumber_dari_hasil_api():
     assert hasil[0]["title"].startswith("A veracity preserving")
 
 
+def test_sumber_dari_hasil_api_terurai_dengan_benar():
+    """Penulis dan venue tidak boleh tercampur saat membaca ulang blok hasil API."""
+    hasil = json.loads(saring_sumber_palsu("[]", KONTEKS_LENGKAP))
+    assert hasil[0]["authors"] == ["Yunyou Huang", "Jianfeng Zhan"]
+    assert hasil[0]["venue"] == "arXiv"
+    assert hasil[0]["year"] == "2018"
+    assert "Electricity users" in hasil[0]["abstract"]
+
+
 def test_saring_tidak_menyentuh_apa_pun_bila_tidak_ada_sumber_disuntik():
     keluaran = json.dumps([{"title": "A", "url": "https://contoh.ac.id/1"}])
     assert saring_sumber_palsu(keluaran, KONTEKS_KOSONG) == keluaran

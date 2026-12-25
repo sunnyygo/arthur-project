@@ -235,16 +235,25 @@ def parse_sumber_konteks(konteks: str) -> list[dict]:
     for baris in konteks.splitlines():
         m = re.match(r"^\s*(\d+)\.\s+(.+?)\s+\((\d{4}|n\.d\.)\)\s+—\s+(.*)$", baris)
         if m:
+            # Format: "Penulis. Venue · disitasi Nx. URL" — pisahkan dari URL dulu.
             sisa = m.group(4)
             url = ""
             mu = re.search(r"(https?://\S+)", sisa)
             if mu:
                 url = mu.group(1).rstrip(".,;)\"'")
                 sisa = sisa[: mu.start()]
-            venue = sisa.split(" · ")[0].strip().rstrip(".")
+            sisa = sisa.strip().rstrip(".")
+            # Penulis adalah bagian sebelum titik pertama; sisanya venue.
+            if ". " in sisa:
+                penulis, venue = sisa.split(". ", 1)
+            elif sisa.endswith("."):
+                penulis, venue = sisa[:-1], ""
+            else:
+                penulis, venue = sisa, ""
+            venue = venue.split(" · ")[0].strip().rstrip(".")
             sekarang = {
                 "title": m.group(2).strip(),
-                "authors": [a.strip() for a in sisa.split("—")[0].split(",") if a.strip()]
+                "authors": [a.strip() for a in penulis.split(",") if a.strip()]
                 or ["unknown"],
                 "year": m.group(3),
                 "url": url,
