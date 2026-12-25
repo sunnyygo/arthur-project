@@ -91,6 +91,22 @@ Aturan yang dibekukan (tulis di Subbab 3.6/4.2.1):
   jadi Subbab 4.2.1 bisa melaporkan berapa sumber yang dibuang.
 - Kamus ini **wajib ikut dibekukan** bersama parameter lain sebelum eksekusi 20 pertanyaan.
 
+## Larangan sumber karangan (grounding)
+
+Dulu model bisa menambah sumber dari pengetahuannya sendiri: prompt tahap pencarian selalu
+meminta "kembalikan 3 sumber" (juga saat hasil API kosong), dan `format_for_prompt` secara
+eksplisit mengizinkan "maksimal 2 sumber lain". Akibatnya muncul judul dan URL yang tidak
+bisa dibuka, mis. `https://jurnal.teknik.ac.id/index.php/jti/article/view/112` dan
+`https://jurnal.unimed.ac.id/2022/index.php/jpm/article/view/12345`.
+
+Sekarang:
+- Prompt tahap pencarian berbeda menurut ada/tidaknya hasil API (`app/engine.py`:
+  `prompt_stage`). Tanpa hasil API, model dilarang mengarang dan boleh menjawab `[]`.
+- Sumber yang URL-nya tidak ada di hasil pencarian API **dibuang otomatis**
+  (`saring_sumber_palsu`), jadi tidak pernah sampai ke tahap ekstraksi maupun laporan.
+- URL arXiv selalu berbentuk tautan lengkap (`https://arxiv.org/abs/...`), bukan id telanjang.
+- Dikunci tes: `tests/test_prompt_pencarian.py`, `tests/test_grounding_sumber.py`.
+
 ## Jalankan di VS Code (Windows / macOS / Linux)
 1. Install **Python 3.11+** dan VS Code.
 2. Ambil kode dari GitHub:

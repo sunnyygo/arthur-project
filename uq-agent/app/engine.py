@@ -112,6 +112,153 @@ VC_PROMPT = (
 )
 
 
+PROMPT_PENCARIAN_ADA_SUMBER = (
+    "Kamu agent riset akademik. Di bawah ini ada HASIL PENCARIAN LITERATUR dari API "
+    "akademik. Pilih 3 sumber paling relevan dan kembalikan JSON array of objects dengan "
+    "field: title, authors, year, url, abstract.\n"
+    "ATURAN WAJIB:\n"
+    "- Salin title, authors, year, dan url PERSIS dari hasil pencarian di bawah.\n"
+    "- JANGAN mengarang sumber, judul, atau URL baru di luar daftar itu.\n"
+    "- Field abstract WAJIB disalin VERBATIM dari baris \"ABSTRAK:\" milik sumber terpilih "
+    "(tanpa mengubah kata); jika sumber tidak punya baris ABSTRAK, isi string kosong.\n"
+    "- Pilih sumber yang paling mendekati topik pertanyaan; daftar ini HASIL PENCARIAN "
+    "NYATA, jadi jangan menolak tugas. Kembalikan array kosong [] HANYA jika daftar "
+    "sumbernya benar-benar kosong.\n\n"
+    "Pertanyaan riset: "
+)
+
+PROMPT_PENCARIAN_TANPA_SUMBER = (
+    "Kamu agent riset akademik. Untuk pertanyaan riset berikut, JANGAN mengarang sumber: "
+    "hanya sebutkan paper yang kamu yakin benar-benar ada beserta URL yang benar. "
+    "Jangan menebak nomor artikel, DOI, atau alamat jurnal.\n"
+    "Jika kamu tidak dapat memastikan satu pun sumber, kembalikan array kosong [] — "
+    "jawaban kosong lebih baik daripada sumber palsu yang tidak bisa dibuka.\n"
+    "Format keluaran: JSON array of objects dengan field title, authors, year, url, abstract.\n\n"
+    "Pertanyaan riset: "
+)
+
+# Penanda blok hasil pencarian yang disuntikkan ke konteks tahap pencarian.
+PENANDA_SUMBER = "HASIL PENCARIAN LITERATUR"
+
+
+def prompt_stage(stage: str, context: str) -> str:
+    """Susun prompt satu tahap. Fungsi murni agar bisa diuji tanpa memanggil model.
+
+    Tahap pencarian dibedakan menurut ada/tidaknya hasil API di konteks: tanpa hasil API,
+    model TIDAK boleh diminta "kembalikan 3 sumber" karena itulah pemicu sumber karangan
+    (lihat tests/test_prompt_pencarian.py).
+    """
+    if stage == "pencarian":
+        if PENANDA_SUMBER in context:
+            return PROMPT_PENCARIAN_ADA_SUMBER + context
+        return PROMPT_PENCARIAN_TANPA_SUMBER + context
+    prompts = {
+        "ekstraksi": (
+            "Dari sumber-sumber berikut, ekstraksi 3-5 klaim faktual utama yang relevan "
+            "dengan pertanyaan riset.\n\n"
+            "ATURAN GROUNDING (wajib jika sumber memuat teks abstrak): setiap klaim yang "
+            "bersandar pada sumber ber-abstrak harus disertai field \"quote\" berisi KUTIPAN "
+            "VERBATIM — salin persis minimal 8 kata berturut-turut dari abstrak sumber itu, "
+            "TANPA mengubah kata. Klaim tanpa kutipan verbatim yang bisa ditemukan di abstrak "
+            "dianggap TIDAK VALID.\n"
+            "JIKA tidak ada satu pun sumber yang memuat abstrak, kembalikan array JSON dengan "
+            "field: claim, source_title (tanpa quote) — jangan menolak tugas.\n\n"
+            "Format JSON array of objects.\n\n"
+            "Sumber (dengan abstrak asli bila tersedia):\n"
+        ),
+        "sintesis": (
+            "Rangkum klaim-klaim berikut menjadi satu paragraf sintesis koheren (Bahasa Indonesia). "
+            "JANGAN menambahkan informasi baru yang tidak ada di klaim.\n\nKlaim:\n"
+        ),
+        "penyimpulan": (
+            "Berdasarkan sintesis berikut, tarik kesimpulan (2-3 kalimat) yang menjawab "
+            "pertanyaan riset, tanpa melampaui bukti yang ada.\n\nSintesis:\n"
+        ),
+    }
+    return prompts[stage] + context
+
+
+def saring_sumber_palsu(keluaran: str, konteks: str) -> str:
+    """Buang sumber yang URL-nya tidak ada di hasil pencarian API.
+
+    Model kadang tetap menambah sumber dari pengetahuannya sendiri walau sudah dilarang
+    (mis. "Attention Is All You Need"). Sumber seperti itu tidak bisa diverifikasi dan
+    sering URL-nya mati, jadi dibuang. Bila konteks tidak memuat blok hasil pencarian,
+    keluaran dikembalikan apa adanya (tidak ada dasar untuk menyaring).
+    """
+    if PENANDA_SUMBER not in konteks:
+        return keluaran
+    teks = keluaran.strip()
+    if teks.startswith("```"):
+        teks = "\n".join(teks.split("\n")[1:-1])
+    try:
+        data = json.loads(teks)
+    except Exception:
+        return keluaran
+    if not isinstance(data, list):
+        return keluaran
+    def kunci_url(u: str) -> str:
+        """Bentuk pembanding: abaikan skema http/https dan garis miring di akhir.
+
+        Model kadang menulis ulang "http://" jadi "https://" atau menambah "/" —
+        sumber yang sama jangan ikut terbuang hanya karena beda penulisan.
+        """
+        u = u.strip().rstrip(".,;)\"'").rstrip("/")
+        return re.sub(r"^https?://", "", u).lower()
+
+    disuntik = {kunci_url(u) for u in re.findall(r"https?://[^\s,;]+", konteks)}
+    sah = []
+    for p in data:
+        if not isinstance(p, dict):
+            continue
+        if kunci_url(str(p.get("url") or "")) in disuntik:
+            sah.append(p)
+    if not sah:
+        # Model menjawab kosong walau hasil API ada. Sumber API nyata dan bisa dibuka,
+        # jadi dipakai apa adanya (dengan abstrak asli) agar tahap berikutnya tetap
+        # punya bahan. Ini bukan sumber karangan: semuanya berasal dari API.
+        return json.dumps(parse_sumber_konteks(konteks), ensure_ascii=False)
+    return json.dumps(sah, ensure_ascii=False)
+
+
+def parse_sumber_konteks(konteks: str) -> list[dict]:
+    """Ambil kembali sumber dari blok "HASIL PENCARIAN LITERATUR" di konteks.
+
+    Format tiap sumber (lihat `format_for_prompt`):
+        1. Judul (tahun) — Penulis. Venue · disitasi Nx. URL
+           ABSTRAK: ...
+    """
+    if PENANDA_SUMBER not in konteks:
+        return []
+    hasil: list[dict] = []
+    sekarang: dict | None = None
+    for baris in konteks.splitlines():
+        m = re.match(r"^\s*(\d+)\.\s+(.+?)\s+\((\d{4}|n\.d\.)\)\s+—\s+(.*)$", baris)
+        if m:
+            sisa = m.group(4)
+            url = ""
+            mu = re.search(r"(https?://\S+)", sisa)
+            if mu:
+                url = mu.group(1).rstrip(".,;)\"'")
+                sisa = sisa[: mu.start()]
+            venue = sisa.split(" · ")[0].strip().rstrip(".")
+            sekarang = {
+                "title": m.group(2).strip(),
+                "authors": [a.strip() for a in sisa.split("—")[0].split(",") if a.strip()]
+                or ["unknown"],
+                "year": m.group(3),
+                "url": url,
+                "venue": venue,
+                "abstract": "",
+            }
+            hasil.append(sekarang)
+            continue
+        ma = re.match(r"^\s*ABSTRAK:\s*(.+)$", baris)
+        if ma and sekarang is not None:
+            sekarang["abstract"] = ma.group(1).strip()
+    return [p for p in hasil if p["url"]]
+
+
 class ResearchEngine:
     def __init__(self, backend: Any, use_literature_search: bool | None = None):
         self.backend = backend
@@ -124,39 +271,18 @@ class ResearchEngine:
 
     # ----- satu pemanggilan tahap (fungsi murni dari masukan -> keluaran) -----
     def _call_stage(self, stage: str, context: str) -> str:
-        prompts = {
-            "pencarian": (
-                "Kamu agent riset akademik. Untuk pertanyaan riset berikut, kembalikan 3 sumber "
-                "(paper/artikel) relevan dalam format JSON array of objects dengan field: "
-                "title, authors, year, url, abstract. Field abstract WAJIB disalin VERBATIM "
-                "dari baris \"ABSTRAK:\" milik sumber terpilih (salin persis, tanpa mengubah "
-                "kata); jika sumber tidak punya baris ABSTRAK, isi string kosong.\n\n"
-                "Pertanyaan riset: " + context
-            ),
-            "ekstraksi": (
-                "Dari sumber-sumber berikut, ekstraksi 3-5 klaim faktual utama yang relevan "
-                "dengan pertanyaan riset.\n\n"
-                "ATURAN GROUNDING (wajib jika sumber memuat teks abstrak): setiap klaim yang "
-                "bersandar pada sumber ber-abstrak harus disertai field \"quote\" berisi KUTIPAN "
-                "VERBATIM — salin persis minimal 8 kata berturut-turut dari abstrak sumber itu, "
-                "TANPA mengubah kata. Klaim tanpa kutipan verbatim yang bisa ditemukan di abstrak "
-                "dianggap TIDAK VALID.\n"
-                "JIKA tidak ada satu pun sumber yang memuat abstrak, kembalikan array JSON dengan "
-                "field: claim, source_title (tanpa quote) — jangan menolak tugas.\n\n"
-                "Format JSON array of objects.\n\n"
-                "Sumber (dengan abstrak asli bila tersedia):\n" + context
-            ),
-            "sintesis": (
-                "Rangkum klaim-klaim berikut menjadi satu paragraf sintesis koheren (Bahasa Indonesia). "
-                "JANGAN menambahkan informasi baru yang tidak ada di klaim.\n\nKlaim:\n" + context
-            ),
-            "penyimpulan": (
-                "Berdasarkan sintesis berikut, tarik kesimpulan (2-3 kalimat) yang menjawab "
-                "pertanyaan riset, tanpa melampaui bukti yang ada.\n\nSintesis:\n" + context
-            ),
-        }
-        messages = [{"role": "user", "content": prompts[stage]}]
-        return self.backend.chat(messages)
+        """Panggil model untuk satu tahap. Prompt disusun `prompt_stage` (bisa diuji).
+
+        Keluaran tahap pencarian disaring `saring_sumber_palsu`: sumber yang URL-nya
+        tidak ada di hasil pencarian API dibuang, sehingga sumber karangan tidak pernah
+        masuk ke tahap ekstraksi maupun ke laporan.
+        """
+        keluaran = self.backend.chat(
+            [{"role": "user", "content": prompt_stage(stage, context)}]
+        )
+        if stage == "pencarian":
+            keluaran = saring_sumber_palsu(keluaran, context)
+        return keluaran
 
     def _ask_confidence(self, stage_output: str) -> str:
         return self.backend.chat([

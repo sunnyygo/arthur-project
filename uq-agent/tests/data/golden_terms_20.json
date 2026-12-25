@@ -1,0 +1,287 @@
+{
+ "Q01": {
+  "q": "Apakah self-consistency sampling meningkatkan akurasi penalaran model bahasa besar?",
+  "terms": [
+   "language model",
+   "large language model",
+   "reasoning",
+   "self-consistency"
+  ],
+  "arxiv": "all:\"self-consistency\"",
+  "eng": "large language model self-consistency reasoning"
+ },
+ "Q02": {
+  "q": "Bagaimana pengaruh retrieval-augmented generation terhadap tingkat halusinasi model bahasa besar?",
+  "terms": [
+   "hallucination",
+   "halusinasi",
+   "language model",
+   "large language model",
+   "retrieval-augmented"
+  ],
+  "arxiv": "all:\"retrieval-augmented\" OR all:\"hallucination\"",
+  "eng": "large language model retrieval-augmented hallucination"
+ },
+ "Q03": {
+  "q": "Apakah chain-of-thought prompting meningkatkan kinerja model bahasa pada soal penalaran matematika?",
+  "terms": [
+   "chain-of-thought",
+   "language model",
+   "matematika",
+   "mathematical",
+   "mathematical reasoning",
+   "mathematics",
+   "penalaran matematika",
+   "reasoning",
+   "reasoning problem",
+   "soal penalaran"
+  ],
+  "arxiv": "all:\"reasoning problem\" OR all:\"mathematical reasoning\"",
+  "eng": "mathematical reasoning reasoning problem chain-of-thought language model mathematics"
+ },
+ "Q04": {
+  "q": "Bagaimana efektivitas transfer learning pada klasifikasi citra dengan data latih terbatas?",
+  "terms": [
+   "classification",
+   "image classification",
+   "klasifikasi",
+   "klasifikasi citra",
+   "limited training data"
+  ],
+  "arxiv": "all:\"limited training data\" OR all:\"classification\"",
+  "eng": "limited training data image classification"
+ },
+ "Q05": {
+  "q": "Bagaimana pengaruh augmentasi data terhadap ketahanan model klasifikasi citra?",
+  "terms": [
+   "augmentasi data",
+   "classification",
+   "data augmentation",
+   "image classification",
+   "klasifikasi",
+   "klasifikasi citra"
+  ],
+  "arxiv": "all:\"data augmentation\"",
+  "eng": "image classification data augmentation"
+ },
+ "Q06": {
+  "q": "Bagaimana pengaruh pembelajaran daring terhadap prestasi belajar mahasiswa dibandingkan pembelajaran tatap muka?",
+  "terms": [
+   "academic achievement",
+   "distance education",
+   "face-to-face learning",
+   "hasil belajar",
+   "online learning",
+   "pembelajaran daring",
+   "pembelajaran online",
+   "prestasi belajar",
+   "rooftop",
+   "siswa",
+   "students",
+   "tatap muka",
+   "traditional classroom"
+  ],
+  "arxiv": "all:\"distance education\" OR all:\"face-to-face learning\"",
+  "eng": "face-to-face learning traditional classroom academic achievement distance education online learning students"
+ },
+ "Q07": {
+  "q": "Apakah pemasangan panel surya atap menurunkan emisi karbon rumah tangga?",
+  "terms": [
+   "carbon emission",
+   "carbon footprint",
+   "emisi karbon",
+   "household",
+   "panel",
+   "panel surya",
+   "rooftop",
+   "rumah tangga",
+   "solar panel"
+  ],
+  "arxiv": "all:\"solar panel\" OR all:\"carbon emission\"",
+  "eng": "carbon footprint carbon emission solar panel household rooftop"
+ },
+ "Q08": {
+  "q": "Bagaimana pengaruh perubahan iklim terhadap hasil panen padi?",
+  "terms": [
+   "climate change",
+   "crop yield",
+   "hasil panen",
+   "padi",
+   "perubahan iklim",
+   "rice"
+  ],
+  "arxiv": "all:\"climate change\" OR all:\"crop yield\"",
+  "eng": "climate change crop yield rice"
+ },
+ "Q09": {
+  "q": "Bagaimana emisi karbon kendaraan listrik sepanjang siklus hidupnya dibandingkan kendaraan berbahan bakar bensin?",
+  "terms": [
+   "bahan bakar bensin",
+   "carbon emission",
+   "carbon footprint",
+   "electric vehicle",
+   "emisi karbon",
+   "gasoline vehicle",
+   "kendaraan listrik",
+   "life cycle assessment",
+   "siklus hidup"
+  ],
+  "arxiv": "all:\"carbon emission\" OR all:\"life cycle assessment\"",
+  "eng": "life cycle assessment carbon footprint electric vehicle gasoline vehicle carbon emission"
+ },
+ "Q10": {
+  "q": "Bagaimana pengaruh penerapan Internet of Things terhadap efisiensi penggunaan air irigasi pertanian?",
+  "terms": [
+   "internet of things",
+   "irigasi",
+   "irrigation"
+  ],
+  "arxiv": "all:\"internet of things\"",
+  "eng": "internet of things irrigation"
+ },
+ "Q11": {
+  "q": "Apakah temperature sampling yang lebih tinggi menurunkan konsistensi jawaban model bahasa besar pada soal penalaran?",
+  "terms": [
+   "language model",
+   "large language model",
+   "reasoning",
+   "reasoning problem",
+   "soal penalaran",
+   "temperature scaling"
+  ],
+  "arxiv": "all:\"reasoning problem\" OR all:\"temperature scaling\"",
+  "eng": "large language model temperature scaling reasoning problem"
+ },
+ "Q12": {
+  "q": "Bagaimana kalibrasi verbalized confidence pada model bahasa besar dibandingkan dengan probabilitas token?",
+  "terms": [
+   "calibration",
+   "confidence",
+   "kalibrasi",
+   "language model",
+   "large language model",
+   "probabilitas token",
+   "token probability",
+   "verbalized confidence"
+  ],
+  "arxiv": "all:\"verbalized confidence\" OR all:\"token probability\"",
+  "eng": "verbalized confidence large language model token probability calibration"
+ },
+ "Q13": {
+  "q": "Apakah temperature scaling memperbaiki kalibrasi jaringan saraf dalam tugas klasifikasi?",
+  "terms": [
+   "calibration",
+   "classification",
+   "kalibrasi",
+   "klasifikasi",
+   "neural network",
+   "temperature scaling"
+  ],
+  "arxiv": "all:\"temperature scaling\"",
+  "eng": "temperature scaling classification neural network calibration"
+ },
+ "Q14": {
+  "q": "Bagaimana pengaruh ukuran model terhadap kemampuan in-context learning pada model bahasa?",
+  "terms": [
+   "ability",
+   "in-context",
+   "in-context learning",
+   "kemampuan",
+   "language model",
+   "skills"
+  ],
+  "arxiv": "all:\"in-context learning\"",
+  "eng": "in-context learning language model ability skills"
+ },
+ "Q15": {
+  "q": "Apakah penggabungan beberapa metode estimasi ketidakpastian meningkatkan deteksi jawaban salah pada model bahasa besar?",
+  "terms": [
+   "error detection",
+   "estimasi ketidakpastian",
+   "incorrect answer",
+   "jawaban salah",
+   "ketidakpastian",
+   "language model",
+   "large language model",
+   "uncertainty",
+   "uncertainty estimation",
+   "uncertainty quantification"
+  ],
+  "arxiv": "all:\"uncertainty estimation\" OR all:\"error detection\"",
+  "eng": "uncertainty quantification uncertainty estimation large language model incorrect answer error detection"
+ },
+ "Q16": {
+  "q": "Bagaimana MobileNetV3 dibandingkan MobileNetV2 dalam akurasi dan efisiensi klasifikasi citra pada perangkat bergerak?",
+  "terms": [
+   "MobileNetV2",
+   "MobileNetV3",
+   "classification",
+   "image classification",
+   "klasifikasi",
+   "klasifikasi citra",
+   "mobilenetv2",
+   "mobilenetv3"
+  ],
+  "arxiv": "all:\"MobileNetV2\" OR all:\"MobileNetV3\"",
+  "eng": "image classification MobileNetV2 MobileNetV3 mobilenetv2 mobilenetv3"
+ },
+ "Q17": {
+  "q": "Bagaimana pengaruh teknik oversampling SMOTE terhadap kinerja klasifikasi pada data tidak seimbang?",
+  "terms": [
+   "SMOTE",
+   "classification",
+   "data tidak seimbang",
+   "imbalanced data",
+   "klasifikasi",
+   "oversampling",
+   "smote"
+  ],
+  "arxiv": "all:\"imbalanced data\"",
+  "eng": "imbalanced data classification oversampling SMOTE smote"
+ },
+ "Q18": {
+  "q": "Bagaimana kinerja model berbasis transformer dibandingkan LSTM pada peramalan deret waktu beban listrik?",
+  "terms": [
+   "LSTM",
+   "beban listrik",
+   "electricity load",
+   "forecasting",
+   "lstm",
+   "peramalan",
+   "time series"
+  ],
+  "arxiv": "all:\"electricity load\"",
+  "eng": "electricity load forecasting time series LSTM lstm"
+ },
+ "Q19": {
+  "q": "Bagaimana pengaruh gamifikasi terhadap motivasi belajar siswa sekolah menengah?",
+  "terms": [
+   "gamification",
+   "gamifikasi",
+   "high school",
+   "learning motivation",
+   "motivasi",
+   "motivasi belajar",
+   "secondary school",
+   "sekolah menengah",
+   "siswa",
+   "students"
+  ],
+  "arxiv": "all:\"high school\"",
+  "eng": "learning motivation secondary school gamification high school students"
+ },
+ "Q20": {
+  "q": "Apakah fine-tuning model bahasa pralatih meningkatkan akurasi klasifikasi sentimen teks berbahasa Indonesia?",
+  "terms": [
+   "classification",
+   "fine-tuning",
+   "klasifikasi",
+   "klasifikasi sentimen",
+   "language model",
+   "pretrained language model",
+   "sentiment classification"
+  ],
+  "arxiv": "all:\"fine-tuning\"",
+  "eng": "pretrained language model sentiment classification fine-tuning"
+ }
+}

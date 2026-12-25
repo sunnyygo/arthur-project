@@ -180,10 +180,30 @@ TOPIC_TERMS: dict[str, dict[str, list[str]]] = {
     # --- teknik material (uji QN09)
     "keramik": {"en": ["ceramic"], "id": ["keramik"]},
     "komposit": {"en": ["composite"], "id": ["komposit"]},
+    "keramik komposit": {"en": ["ceramic composite"], "id": ["keramik komposit"]},
     "mikrostruktur": {"en": ["microstructure"], "id": ["mikrostruktur"]},
     "silika": {"en": ["silica"], "id": ["silika"]},
     "pellet": {"en": ["pellet"], "id": ["pellet"]},
     "panel": {"en": ["panel"], "id": ["panel"]},
+    # --- pendidikan matematika: istilah BIDANG, bukan kata umum.
+    #     Dulu kamus hanya punya "matematika" -> "mathematics" dan "representasi" ->
+    #     "representation", sehingga pertanyaan pendidikan matematika mengirim istilah
+    #     umum ke arXiv dan yang kembali justru paper sistem evolusi ("open-ended")
+    #     atau teori representasi aljabar. Istilah gabungan di bawah ini yang membuat
+    #     pencarian terarah ke bidangnya sendiri.
+    "pendidikan matematika": {"en": ["mathematics education"], "id": ["pendidikan matematika"]},
+    "literasi matematika": {"en": ["mathematical literacy"], "id": ["literasi matematika"]},
+    "representasi matematis": {"en": ["mathematical representation"], "id": ["representasi matematis"]},
+    "kemampuan representasi": {"en": ["mathematical representation"], "id": []},
+    "mathematical habits of mind": {"en": ["habits of mind", "mathematical thinking"], "id": []},
+    "open-ended": {"en": ["open-ended problem"], "id": []},
+    "lembar kerja elektronik": {"en": ["electronic worksheet", "e-worksheet"], "id": []},
+    "model pembelajaran": {"en": ["learning model"], "id": []},
+    "pembelajaran reflektif": {"en": ["reflective learning"], "id": []},
+    "berpikir kritis": {"en": ["critical thinking"], "id": []},
+    # --- peramalan / statistika (uji QN03)
+    "trend projection": {"en": ["time series forecasting", "trend analysis"], "id": []},
+    "proyeksi tren": {"en": ["time series forecasting", "trend analysis"], "id": []},
 }
 
 # Istilah pendek/umum: harus muncul dua kali, karena kata tunggal seperti
@@ -602,6 +622,11 @@ def search_arxiv(query: str, max_results: int = 4) -> list[dict]:
     for entry in root.findall(f"{_ATOM}entry"):
         arxiv_id = _clean(entry.findtext(f"{_ATOM}id", ""))
         summary = _clean(entry.findtext(f"{_ATOM}summary", ""))
+        # Atom mengembalikan id sebagai URL ("http://arxiv.org/abs/1802.03500v1"); kalau
+        # bentuknya id telanjang, lengkapi jadi URL agar tautan selalu bisa dibuka.
+        tautan = arxiv_id
+        if arxiv_id and not arxiv_id.startswith("http"):
+            tautan = f"https://arxiv.org/abs/{arxiv_id}"
         out.append({
             "title": _clean(entry.findtext(f"{_ATOM}title", "")),
             "authors": [
@@ -609,7 +634,7 @@ def search_arxiv(query: str, max_results: int = 4) -> list[dict]:
                 for a in entry.findall(f"{_ATOM}author")
             ][:6],
             "year": (entry.findtext(f"{_ATOM}published", "") or "")[:4],
-            "url": arxiv_id or "",
+            "url": tautan,
             "venue": "arXiv",
             "abstract": summary[:600] if summary else "",
         })
@@ -859,6 +884,7 @@ def format_for_prompt(papers: list[dict], limit: int = 8) -> str:
     return (
         "HASIL PENCARIAN LITERATUR (API akademik real-time):\n"
         + "\n".join(lines)
-        + "\n\nGunakan sumber di atas sebagai kandidat utama. Kamu boleh "
-        "menyaring/menambahkan maksimal 2 sumber lain yang kamu ketahui pasti ada."
+        + "\n\nPakai HANYA sumber di atas. JANGAN mengarang sumber, judul, atau URL baru "
+        "di luar daftar ini; salin title, authors, year, dan url apa adanya. Sumber "
+        "tambahan dari pengetahuanmu sering tidak bisa dibuka, jadi tidak dipakai."
     )
