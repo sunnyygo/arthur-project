@@ -142,6 +142,83 @@ def test_trace_records_filtered_sources_for_bab4(monkeypatch):
     assert lit["n_papers_injected"] == 1
 
 
+def test_engine_meneruskan_expander_ke_pencarian(monkeypatch):
+    """Lapis 2: engine membangun expander dari backend dan meneruskannya ke pencarian,
+    supaya pertanyaan di luar kamus tetap terarah."""
+    import app.search as search_module
+
+    class FakeBackend:
+        model = "fake"
+        temperature = 0.7
+
+        def chat(self, messages):
+            prompt = messages[-1]["content"]
+            if "penerjemah istilah" in prompt:
+                return '["meditation", "sleep quality"]'
+            return "jawaban"
+
+    diterima = {}
+
+    def fake_search(q, **kw):
+        diterima["expander"] = kw.get("expander")
+        return {"providers": {"arxiv": [], "crossref": [], "openalex": []},
+                "errors": {}, "total": 0, "merged": [], "fallback_llm": True,
+                "unguided_search": True, "terms": []}
+
+    monkeypatch.setattr(search_module, "search_literature", fake_search)
+    eng = ResearchEngine(backend=FakeBackend())
+    eng.use_literature_search = True
+    eng.run_scenario("Bagaimana pengaruh meditasi terhadap kualitas tidur lansia?")
+    assert diterima["expander"] is not None
+    assert diterima["expander"]("pertanyaan uji") == ["meditation", "sleep quality"]
+
+
+def test_engine_mock_backend_tanpa_expander(monkeypatch):
+    """MockBackend (unit test/demo offline) tidak boleh memanggil model untuk perluasan."""
+    import app.search as search_module
+    diterima = {}
+
+    def fake_search(q, **kw):
+        diterima["expander"] = kw.get("expander")
+        return {"providers": {"arxiv": [], "crossref": [], "openalex": []},
+                "errors": {}, "total": 0, "merged": [], "fallback_llm": True,
+                "unguided_search": True, "terms": []}
+
+    monkeypatch.setattr(search_module, "search_literature", fake_search)
+    eng = ResearchEngine(backend=MockBackend())
+    eng.use_literature_search = True
+    eng.run_scenario("Bagaimana pengaruh meditasi terhadap kualitas tidur lansia?")
+    assert diterima["expander"] is None
+
+
+def test_trace_records_unguided_search_flag(monkeypatch):
+    """Run dengan pencarian tak terarah (di luar kamus) wajib ditandai di trace."""
+    import app.search as search_module
+
+    class FakeBackend:
+        model = "fake"
+        temperature = 0.7
+
+        def chat(self, messages):
+            return "jawaban"
+
+    monkeypatch.setattr(search_module, "search_literature", lambda q, **kw: {
+        "providers": {"arxiv": [], "crossref": [], "openalex": []},
+        "providers_raw": {"arxiv": 4, "crossref": 0, "openalex": 0},
+        "filtered_out": {"arxiv": 4, "crossref": 0, "openalex": 0},
+        "errors": {}, "total": 4, "merged": [], "fallback_llm": True,
+        "unguided_search": True})
+
+    eng = ResearchEngine(backend=FakeBackend())
+    eng.use_literature_search = True
+    trace = eng.run_scenario("Pengaruh tulangan longitudinal bambu pada kolom")
+    lit = trace["steps"][0]["literature_search"]
+    assert lit["unguided_search"] is True
+    assert lit["used"] is False
+    assert lit["n_papers_injected"] == 0
+    assert trace["scenario"] == trace["question"]   # tidak ada konteks yang ditempel
+
+
 def test_scenario_id_is_stable_across_runs():
     eng = ResearchEngine(backend=MockBackend())
     first = eng.run_scenario("Pertanyaan yang sama")

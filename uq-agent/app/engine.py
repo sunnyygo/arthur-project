@@ -163,6 +163,26 @@ class ResearchEngine:
             {"role": "user", "content": stage_output + "\n\n" + VC_PROMPT}
         ])
 
+    def _chat_deterministik(self, messages: list[dict]) -> str:
+        """Panggilan model di luar pipeline pengukuran, temperature 0.
+
+        Dipakai HANYA oleh perluasan istilah pencarian (Lapis 2). Temperature 0 membuat
+        hasilnya reproducible sehingga pertanyaan yang sama selalu menghasilkan query
+        yang sama; panggilan ini tidak ikut dihitung sebagai langkah self-consistency.
+        """
+        backend = self.backend
+        if not isinstance(backend, OpenAICompatBackend):
+            return backend.chat(messages)
+        import httpx
+        resp = httpx.post(
+            f"{backend.base_url}/chat/completions",
+            headers={"Authorization": f"Bearer {backend.api_key}"},
+            json={"model": backend.model, "messages": messages, "temperature": 0},
+            timeout=60,
+        )
+        resp.raise_for_status()
+        return resp.json()["choices"][0]["message"]["content"]
+
     # ----- pengukuran UQ pada satu tahap: penyadap pasif -----
     def _measure_step(self, stage: str, context: str) -> dict:
         output = self._call_stage(stage, context)          # keluaran asli untuk dinilai/di-label
@@ -223,8 +243,14 @@ class ResearchEngine:
         lit: dict | None = None
         if self.use_literature_search:
             try:
-                from app.search import format_for_prompt, search_literature
-                lit = search_literature(question, pause=SEARCH_PAUSE)
+                from app.search import format_for_prompt, make_llm_expander, search_literature
+                # Lapis 2: pertanyaan di luar kamus tetap terarah karena model diminta
+                # menerjemahkannya jadi istilah Inggris. Satu panggilan per run, dan
+                # hanya untuk backend asli (MockBackend tetap offline/deterministik).
+                expander = None
+                if not isinstance(self.backend, MockBackend):
+                    expander = make_llm_expander(self._chat_deterministik)
+                lit = search_literature(question, pause=SEARCH_PAUSE, expander=expander)
                 if not lit["fallback_llm"]:
                     question = (
                         question + "\n\n" + format_for_prompt(lit["merged"])
@@ -241,6 +267,10 @@ class ResearchEngine:
             "filtered_out": (lit or {}).get("filtered_out", {}),
             "errors": (lit or {}).get("errors", {}),
             "n_papers_injected": len((lit or {}).get("merged", [])),
+            # True = pertanyaan di luar kamus: pencarian tidak terarah, sumber tidak
+            # disuntik. Wajib ikut dilaporkan agar run semacam ini tidak dihitung
+            # sebagai pencarian literatur yang berhasil (Subbab 4.2.1).
+            "unguided_search": bool((lit or {}).get("unguided_search", False)),
         }
         steps.append(s1)
         s2 = self._measure_step("ekstraksi", s1["output"])

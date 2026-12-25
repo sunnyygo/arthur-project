@@ -394,7 +394,8 @@ class TestPertanyaanDiLuarKamus:
         assert is_relevant(paper, terms) is True
 
     def test_tanpa_padanan_inggris_tidak_menyaring(self, monkeypatch):
-        """Pertanyaan Indonesia di luar kamus: jangan buang semua sumber (dulu 0 sumber)."""
+        """Pertanyaan Indonesia di luar kamus: saringan tetap tidak membuang sumber
+        yang dikembalikan provider, tapi hasilnya TIDAK disuntik ke prompt (Lapis 3)."""
         import app.search as s
         monkeypatch.setattr(s, "search_arxiv", lambda q, m: [
             {"title": "A Survey of Artificial Neural Networks", "abstract": "neural nets", "authors": [], "url": "a"},
@@ -403,13 +404,16 @@ class TestPertanyaanDiLuarKamus:
         monkeypatch.setattr(s, "search_crossref", lambda q, m: [])
         monkeypatch.setattr(s, "search_openalex", lambda q, m: [])
         r = s.search_literature("Apa itu jaringan syaraf tiruan?")
-        assert len(r["merged"]) == 2            # tidak dibuang
-        assert r["fallback_llm"] is False       # tetap ada bahan untuk model
+        assert r["terms"] == []                 # memang di luar kamus
+        assert r["providers_raw"]["arxiv"] == 2  # mentah tetap dicatat
+        assert r["unguided_search"] is True
+        assert r["merged"] == []                # tapi tidak disuntik (fail-closed)
+        assert r["fallback_llm"] is True        # model pakai pengetahuannya sendiri
 
     def test_jaring_pengaman_bila_saringan_buang_semua(self, monkeypatch):
         """Saringan yang membuang semua sumber = sinyal saringannya salah, bukan sumbernya."""
         import app.search as s
-        monkeypatch.setattr(s, "query_terms", lambda q: {"syarat-yang-tak-akan-cocok-xyz"})
+        monkeypatch.setattr(s, "query_terms", lambda q, expander=None: {"syarat-yang-tak-akan-cocok-xyz"})
         monkeypatch.setattr(s, "search_arxiv", lambda q, m: [
             {"title": "A Survey of Artificial Neural Networks", "abstract": "", "authors": [], "url": "a"}])
         monkeypatch.setattr(s, "search_crossref", lambda q, m: [])
@@ -422,7 +426,7 @@ class TestPertanyaanDiLuarKamus:
 
     def test_jaring_pengaman_tidak_aktif_bila_penyedia_memang_kosong(self, monkeypatch):
         import app.search as s
-        monkeypatch.setattr(s, "query_terms", lambda q: {"xyz"})
+        monkeypatch.setattr(s, "query_terms", lambda q, expander=None: {"xyz"})
         monkeypatch.setattr(s, "search_arxiv", lambda q, m: [])
         monkeypatch.setattr(s, "search_crossref", lambda q, m: [])
         monkeypatch.setattr(s, "search_openalex", lambda q, m: [])
@@ -481,7 +485,8 @@ class TestSearchLiterature:
         monkeypatch.setattr(s, "search_openalex", lambda q, m: [
             {"title": "Paper Lain", "year": "2023", "authors": ["Y"], "url": "o1",
              "venue": "K", "cited_by": 3}])
-        r = search_literature("q")
+        # query di dalam kamus: yang diuji dedup, bukan jalur unguided (Lapis 3)
+        r = search_literature("Apakah verbalized confidence akurat untuk model bahasa?")
         assert r["total"] == 3          # sebelum dedup
         assert len(r["merged"]) == 2    # sesudah dedup
         assert r["fallback_llm"] is False
@@ -496,7 +501,245 @@ class TestSearchLiterature:
         monkeypatch.setattr(s, "search_crossref", lambda q, m: [])
         monkeypatch.setattr(s, "search_openalex", lambda q, m: [
             {"title": "P", "year": "2024", "authors": [], "url": "u", "cited_by": 7}])
-        r = search_literature("q")
+        r = search_literature("Apakah verbalized confidence akurat untuk model bahasa?")
         assert r["fallback_llm"] is False
         assert "arxiv" in r["errors"]
         assert r["merged"][0]["title"] == "P"
+
+
+# ------------------------------------------------- pencarian tak terarah (Lapis 3)
+class TestPencarianTakTerarah:
+    """Kamus kosong = saringan mati. Dulu (fail-open) SEMUA sumber lolos, sehingga
+    pertanyaan di luar kamus (mis. teknik sipil) disuntik paper bidang lain dan
+    jawabannya salah tanpa tanda apa pun. Sekarang (fail-closed) sumber mentah
+    TIDAK disuntik, run ditandai tak terarah, dan model kembali ke pengetahuannya.
+
+    Catatan: kasus teknik sipil kini sudah masuk kamus (Lapis 1), jadi kelas ini
+    memakai pertanyaan yang memang belum tercakup kamus mana pun."""
+
+    LUAR_KAMUS = "Bagaimana pengaruh meditasi terhadap kualitas tidur lansia?"
+
+    def _providers(self, monkeypatch, titles=("Facilitating Longitudinal Interaction Studies of AI Systems",
+                                               "pencal: an R Package for the Dynamic Prediction of Survival")):
+        import app.search as s
+        papers = [{"title": t, "abstract": "AI systems", "authors": [], "url": "x"} for t in titles]
+        monkeypatch.setattr(s, "search_arxiv", lambda q, m: list(papers))
+        monkeypatch.setattr(s, "search_crossref", lambda q, m: [])
+        monkeypatch.setattr(s, "search_openalex", lambda q, m: [])
+
+    def test_kamus_kosong_tidak_menyuntik_sumber_mentah(self, monkeypatch):
+        """Regresi skripsi: 'tulangan longitudinal bambu pada kolom' -> terms kosong."""
+        import app.search as s
+        self._providers(monkeypatch)
+        r = s.search_literature(self.LUAR_KAMUS)
+        assert r["terms"] == []
+        assert r["merged"] == []              # tidak ada sampah yang disuntik ke prompt
+        assert r["fallback_llm"] is True      # model kembali ke pengetahuannya sendiri
+        assert r["unguided_search"] is True   # ditandai, bukan disembunyikan
+        assert r["filter_disabled"] is False
+
+    def test_kamus_kosong_hitungan_mentah_tetap_dicatat(self, monkeypatch):
+        """Bahan Subbab 4.2.1: jumlah sumber mentah & yang tak terpakai tetap terlapor."""
+        import app.search as s
+        self._providers(monkeypatch)
+        r = s.search_literature(self.LUAR_KAMUS)
+        assert r["providers_raw"]["arxiv"] == 2
+        assert r["filtered_out"]["arxiv"] == 2
+        assert r["total"] == 2
+
+    def test_kamus_kosong_tanpa_hasil_tetap_tak_terarah(self, monkeypatch):
+        import app.search as s
+        monkeypatch.setattr(s, "search_arxiv", lambda q, m: [])
+        monkeypatch.setattr(s, "search_crossref", lambda q, m: [])
+        monkeypatch.setattr(s, "search_openalex", lambda q, m: [])
+        r = s.search_literature(self.LUAR_KAMUS)
+        assert r["unguided_search"] is True
+        assert r["merged"] == []
+
+    def test_kamus_ada_tetap_menyuntik_sumber_relevan(self, monkeypatch):
+        """Regresi: pertanyaan dalam kamus tidak boleh ikut jadi tak terarah."""
+        import app.search as s
+        monkeypatch.setattr(s, "search_arxiv", lambda q, m: [
+            {"title": "On Verbalized Confidence Scores for LLMs", "abstract": "confidence", "authors": [], "url": "a"}])
+        monkeypatch.setattr(s, "search_crossref", lambda q, m: [])
+        monkeypatch.setattr(s, "search_openalex", lambda q, m: [])
+        r = s.search_literature("Apakah verbalized confidence akurat untuk model bahasa?")
+        assert r["terms"] != []
+        assert r["unguided_search"] is False
+        assert [p["title"] for p in r["merged"]] == ["On Verbalized Confidence Scores for LLMs"]
+        assert r["fallback_llm"] is False
+
+
+# ------------------------------------------- Lapis 1: kamus lintas domain
+class TestKamusLintasDomain:
+    """Kamus dulu hanya domain AI/ML, sehingga pertanyaan bidang lain jatuh ke jalur
+    tak terarah. Sekarang istilah dasar teknik sipil (dan beberapa bidang lain) ikut
+    dikenali, tetapi penambahan ini tidak boleh merusak saringan pertanyaan AI."""
+
+    def test_teknik_sipil_tulangan_bambu_kolom(self):
+        """Kasus skripsi: dulu terms kosong -> paper AI masuk."""
+        from app.search import arxiv_query, query_terms
+        q = "Pengaruh tulangan longitudinal bambu pada kolom"
+        terms = query_terms(q)
+        assert "bamboo" in terms and "column" in terms
+        assert "reinforcement" in terms
+        # query arXiv memakai istilah Inggris yang spesifik, bukan teks mentah
+        aq = arxiv_query(q)
+        assert "all:" in aq
+        assert "bambu" not in aq
+
+    def test_teknik_sipil_beton_bertulang(self):
+        from app.search import query_terms
+        terms = query_terms("Kuat lentur balok beton bertulang dengan serat baja")
+        assert "reinforced concrete" in terms or "concrete" in terms
+        assert "beam" in terms
+        assert "steel fiber" in terms
+
+    def test_teknik_sipil_bambu_saja_relevan_diterima(self):
+        """Paper bidang yang benar harus lolos saringan untuk pertanyaan yang sama."""
+        from app.search import filter_relevant, query_terms
+        terms = query_terms("Pengaruh tulangan longitudinal bambu pada kolom")
+        kept, dropped = filter_relevant([
+            {"title": "Bamboo-reinforced concrete columns under axial loading", "abstract": "bamboo"},
+            {"title": "Facilitating Longitudinal Interaction Studies of AI Systems", "abstract": "AI systems"},
+        ], terms)
+        assert [p["title"] for p in kept] == ["Bamboo-reinforced concrete columns under axial loading"]
+        assert len(dropped) == 1
+
+    def test_istilah_ai_tetap_dikenali_setelah_kamus_diperluas(self):
+        """Regresi: penambahan domain lain tidak boleh menggeser perilaku domain AI."""
+        from app.search import query_terms
+        for q, wajib in [
+            ("Apakah temperature scaling memperbaiki kalibrasi?", "temperature scaling"),
+            ("Bagaimana deteksi halusinasi pada model bahasa besar?", "hallucination"),
+            ("Pengaruh gamifikasi terhadap motivasi belajar siswa", "gamification"),
+        ]:
+            assert wajib in query_terms(q), q
+
+    def test_kata_indonesia_umum_tidak_jadi_istilah(self):
+        """'pengaruh/pada' tetap stopword; kata Indonesia biasa tidak dikirim ke arXiv."""
+        from app.search import arxiv_query, query_terms
+        terms = query_terms("Pengaruh pupuk organik pada tanaman padi")
+        assert "pengaruh" not in terms and "pada" not in terms
+        assert "all:" in arxiv_query("Pengaruh pupuk organik pada tanaman padi")
+
+    def test_kata_bidang_terlalu_umum_tidak_jadi_query_arxiv(self):
+        """'struktur'/'tanah' muncul di semua bidang: jangan dipakai sebagai query arXiv
+        tunggal, karena hasilnya sampah bidang lain."""
+        from app.search import arxiv_query, query_terms
+        aq = arxiv_query("Struktur organisasi dan kinerja karyawan")
+        assert aq != 'all:"structure"'
+        assert "structure" not in query_terms("Struktur organisasi dan kinerja karyawan")
+
+    def test_paper_bidang_lain_tetap_dibuang(self):
+        """Setelah kamus diperluas, saringan tidak boleh jadi terlalu longgar."""
+        from app.search import filter_relevant, query_terms
+        terms = query_terms("Pengaruh tulangan longitudinal bambu pada kolom")
+        kept, dropped = filter_relevant([
+            {"title": "Facilitating Longitudinal Interaction Studies of AI Systems", "abstract": "AI systems"},
+            {"title": "Rethinking Verbalized Confidence for LLM-as-a-Judge", "abstract": "confidence"},
+        ], terms)
+        assert kept == [] and len(dropped) == 2
+
+
+# ------------------------------------- Lapis 2: perluasan istilah oleh model
+class TestPerluasanIstilahModel:
+    """Kamus hanya menjangkau domain yang didaftarkan. Untuk pertanyaan di luar kamus,
+    model diminta menerjemahkan pertanyaan menjadi istilah Inggris (satu panggilan,
+    temperature 0, SEKALI per run) supaya pencarian tetap terarah dan sistem bisa
+    menjawab bidang apa pun."""
+
+    def test_perluasan_mengisi_terms_dan_query_arxiv(self):
+        import app.search as s
+        q = "Bagaimana pengaruh meditasi terhadap kualitas tidur lansia?"
+        expander = lambda text: ["meditation", "sleep quality", "elderly"]  # noqa: E731
+        terms = s.query_terms(q, expander=expander)
+        assert {"meditation", "sleep quality"} <= terms
+        assert "all:" in s.arxiv_query(q, expander=expander)
+
+    def test_perluasan_hanya_dipakai_bila_kamus_kosong(self):
+        """Kamus tetap sumber utama (deterministik, dibekukan); model hanya cadangan."""
+        import app.search as s
+        dipanggil = []
+        expander = lambda text: dipanggil.append(text) or ["zzz"]  # noqa: E731
+        terms = s.query_terms("Pengaruh tulangan longitudinal bambu pada kolom", expander=expander)
+        assert dipanggil == []          # kamus sudah punya istilah -> model tidak dipanggil
+        assert "bamboo" in terms
+
+    def test_perluasan_tidak_dipanggil_bila_kamus_kosong_tanpa_expander(self):
+        import app.search as s
+        assert s.query_terms("Bagaimana pengaruh meditasi terhadap kualitas tidur lansia?") == set()
+
+    def test_hasil_perluasan_disaring_dan_dinormalkan(self):
+        """Keluaran model bisa berantakan: harus dinormalkan & yang tak masuk akal dibuang."""
+        import app.search as s
+        expander = lambda text: ["  Meditation ", "", "SLEEP QUALITY", "a", "123", None]  # noqa: E731
+        terms = s.query_terms("Bagaimana pengaruh meditasi terhadap kualitas tidur lansia?",
+                              expander=expander)
+        assert "meditation" in terms and "sleep quality" in terms
+        assert "" not in terms and None not in terms and "a" not in terms
+
+    def test_expander_gagal_tidak_merusak_pencarian(self):
+        """Model mati/timeout: kembali ke perilaku lama (tak terarah), jangan raise."""
+        import app.search as s
+        def boom(text):
+            raise RuntimeError("gateway down")
+        assert s.query_terms("Bagaimana pengaruh meditasi terhadap tidur lansia?", expander=boom) == set()
+
+
+# ------------------------- Lapis 2: expander berbasis model + sambungan ke alur
+class TestExpanderDariModel:
+    def test_expander_memanggil_model_sekali_dan_parsing_json(self):
+        import app.search as s
+        panggilan = []
+
+        def chat(messages):
+            panggilan.append(messages)
+            return '["meditation", "sleep quality", "elderly"]'
+
+        exp = s.make_llm_expander(chat)
+        hasil = exp("Bagaimana pengaruh meditasi terhadap kualitas tidur lansia?")
+        assert hasil == ["meditation", "sleep quality", "elderly"]
+        assert len(panggilan) == 1          # sekali panggilan per pertanyaan
+        assert "meditasi" in panggilan[0][-1]["content"]
+
+    def test_expander_toleran_terhadap_pembungkus_markdown(self):
+        import app.search as s
+        exp = s.make_llm_expander(lambda m: '```json\n["sleep quality"]\n```')
+        assert exp("pertanyaan apa pun") == ["sleep quality"]
+
+    def test_expander_keluaran_bukan_json_tidak_raise(self):
+        import app.search as s
+        exp = s.make_llm_expander(lambda m: "maaf saya tidak bisa")
+        assert exp("pertanyaan") == []
+
+    def test_search_literature_memakai_expander(self, monkeypatch):
+        """Pertanyaan di luar kamus + expander -> pencarian jadi TERARAH, bukan unguided."""
+        import app.search as s
+        ditangkap = {}
+
+        def fake_arxiv(query, max_results=4):
+            ditangkap["query"] = query
+            return [{"title": "Meditation and sleep quality in older adults",
+                     "abstract": "sleep quality improved", "authors": [], "url": "a"}]
+
+        monkeypatch.setattr(s, "search_arxiv", fake_arxiv)
+        monkeypatch.setattr(s, "search_crossref", lambda q, m: [])
+        monkeypatch.setattr(s, "search_openalex", lambda q, m: [])
+        exp = s.make_llm_expander(lambda m: '["meditation", "sleep quality"]')
+        r = s.search_literature("Bagaimana pengaruh meditasi terhadap kualitas tidur lansia?", expander=exp)
+        assert r["unguided_search"] is False
+        assert "meditation" in r["terms"] or "sleep quality" in r["terms"]
+        assert "all:" in ditangkap["query"]
+        assert len(r["merged"]) == 1
+
+    def test_search_literature_tanpa_expander_tetap_unguided(self, monkeypatch):
+        """Tanpa model (mis. unit test/offline) perilaku lama dipertahankan."""
+        import app.search as s
+        monkeypatch.setattr(s, "search_arxiv", lambda q, m: [
+            {"title": "X", "abstract": "", "authors": [], "url": "a"}])
+        monkeypatch.setattr(s, "search_crossref", lambda q, m: [])
+        monkeypatch.setattr(s, "search_openalex", lambda q, m: [])
+        r = s.search_literature("Bagaimana pengaruh meditasi terhadap kualitas tidur lansia?")
+        assert r["unguided_search"] is True
+        assert r["merged"] == []

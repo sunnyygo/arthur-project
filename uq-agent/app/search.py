@@ -111,6 +111,40 @@ TOPIC_TERMS: dict[str, dict[str, list[str]]] = {
     "motivasi belajar": {"en": ["learning motivation"], "id": ["motivasi belajar", "motivasi"]},
     "sekolah menengah": {"en": ["secondary school", "high school"], "id": ["sekolah menengah", "siswa"]},
     "siswa": {"en": ["students"], "id": ["siswa"]},
+    # --- teknik sipil (ditambahkan Lapis 1: dulu kamus hanya AI/ML sehingga
+    #     pertanyaan seperti "tulangan longitudinal bambu pada kolom" jatuh ke jalur
+    #     tak terarah dan dijawab dengan paper bidang lain) ---
+    "bambu": {"en": ["bamboo"], "id": ["bambu"]},
+    "tulangan": {"en": ["reinforcement"], "id": ["tulangan"]},
+    "tulangan longitudinal": {"en": ["longitudinal reinforcement"], "id": ["tulangan longitudinal"]},
+    "kolom": {"en": ["column"], "id": ["kolom"]},
+    "balok": {"en": ["beam"], "id": ["balok"]},
+    "beton": {"en": ["concrete"], "id": ["beton"]},
+    "beton bertulang": {"en": ["reinforced concrete"], "id": ["beton bertulang"]},
+    "serat baja": {"en": ["steel fiber"], "id": ["serat baja"]},
+    "kuat lentur": {"en": ["flexural strength"], "id": ["kuat lentur"]},
+    "kuat tekan": {"en": ["compressive strength"], "id": ["kuat tekan"]},
+    "beban aksial": {"en": ["axial load"], "id": ["beban aksial"]},
+    "struktur beton": {"en": ["concrete structure"], "id": ["struktur beton"]},
+    "struktur bangunan": {"en": ["building structure"], "id": ["struktur bangunan"]},
+    "semen": {"en": ["cement"], "id": ["semen"]},
+    "mortar": {"en": ["mortar"], "id": []},
+    "agregat": {"en": ["aggregate"], "id": ["agregat"]},
+    # --- kesehatan ---
+    "diabetes": {"en": ["diabetes"], "id": []},
+    "hipertensi": {"en": ["hypertension"], "id": ["hipertensi"]},
+    "gizi": {"en": ["nutrition"], "id": ["gizi"]},
+    "stunting": {"en": ["stunting"], "id": []},
+    # --- pertanian ---
+    "pupuk": {"en": ["fertilizer"], "id": ["pupuk"]},
+    "pupuk organik": {"en": ["organic fertilizer"], "id": ["pupuk organik"]},
+    "tanaman": {"en": ["plant", "crop"], "id": ["tanaman"]},
+    "padi": {"en": ["rice"], "id": ["padi"]},
+    "tanah": {"en": ["soil"], "id": ["tanah"]},
+    # --- ekonomi / manajemen ---
+    "pemasaran digital": {"en": ["digital marketing"], "id": ["pemasaran digital"]},
+    "keputusan pembelian": {"en": ["purchase decision"], "id": ["keputusan pembelian"]},
+    "umkm": {"en": ["small medium enterprise"], "id": ["umkm"]},
 }
 
 # Istilah pendek/umum: harus muncul dua kali, karena kata tunggal seperti
@@ -118,6 +152,9 @@ TOPIC_TERMS: dict[str, dict[str, list[str]]] = {
 GENERIC_TERMS = {
     "temperature", "confidence", "calibration", "reasoning", "classification",
     "forecasting", "pretrained", "fine-tuning", "hallucination", "students",
+    # kata bidang yang muncul di hampir semua judul, termasuk bidang lain
+    "reinforcement", "column", "beam", "concrete", "structure", "plant",
+    "crop", "soil", "aggregate", "mortar", "nutrition",
     "model", "data", "augmentation", "electric vehicle",
     "keyakinan", "kalibrasi", "penalaran", "klasifikasi", "motivasi", "siswa",
 }
@@ -131,6 +168,10 @@ BROAD_EN = {
     "natural language processing", "neural network", "time series",
     "reasoning", "classification", "image classification", "sentiment classification",
     "students", "limited training data", "learning motivation",
+    # istilah bidang yang terlalu luas untuk query arXiv: dipakai hanya bila tak ada
+    # istilah yang lebih spesifik, supaya pertanyaan lain tidak jatuh ke query kembar.
+    "reinforcement", "column", "beam", "concrete", "structure", "plant", "crop",
+    "soil", "aggregate", "mortar", "cement",
 }
 
 _LATIN_TOKEN = re.compile(r"[A-Za-z][A-Za-z0-9\-]{2,}")
@@ -167,6 +208,12 @@ STRONG_TERMS = {
     "verbalized", "hallucination", "mobilenetv3", "mobilenetv2", "gamifikasi",
     "temperaturescaling", "temperature scaling", "self-consistency",
     "retrieval-augmented", "retrieval augmented",
+    # Istilah domain yang tak mungkin muncul kebetulan di bidang lain. Tanpa ini,
+    # paper yang BENAR (mis. "Bamboo-reinforced concrete columns") justru dibuang
+    # karena hanya satu istilah yang cocok, sementara aturan umum butuh dua.
+    "bamboo", "reinforced concrete", "steel fiber", "flexural strength",
+    "compressive strength", "axial load", "fertilizer", "organic fertilizer",
+    "cement", "stunting", "hypertension", "umkm",
 }
 
 
@@ -214,13 +261,35 @@ def _is_indonesian(text: str) -> bool:
     return any(re.search(rf"\b{re.escape(m)}\b", low) for m in markers)
 
 
-def query_terms(query: str) -> set[str]:
+def _normalize_expanded(raw: Any) -> list[str]:
+    """Bersihkan keluaran expander model: trim, huruf kecil, buang yang tak masuk akal.
+
+    Model bisa membalas list berisi None, string kosong, atau potongan terlalu pendek.
+    Semua dibuang supaya istilah sampah tidak masuk saringan maupun query arXiv.
+    """
+    if not isinstance(raw, (list, tuple, set)):
+        return []
+    out: list[str] = []
+    for item in raw:
+        if not isinstance(item, str):
+            continue
+        term = _normalize(item)
+        if len(term) < 3 or term.isdigit() or term in _ID_STOPWORDS or term in _EN_STOPWORDS:
+            continue
+        out.append(term)
+    return out
+
+
+def query_terms(query: str, expander: Any = None) -> set[str]:
     """Istilah topik dari pertanyaan — kamus sebagai PENINGKAT, bukan gerbang.
 
-    Tiga sumber istilah:
+    Sumber istilah:
     1. Padanan Inggris + Indonesia dari kamus (untuk pertanyaan Indonesia yang dikenali).
     2. Istilah teknis latin (ada angka/huruf besar/tanda hubung) di pertanyaan.
     3. Pertanyaan berbahasa Inggris: kata isi latinnya dipakai apa adanya.
+    4. CADANGAN (Lapis 2): bila ketiganya tidak menghasilkan apa pun dan `expander`
+       diberikan, model diminta menerjemahkan pertanyaan menjadi istilah Inggris.
+       Ini yang membuat sistem bisa menjawab bidang di luar kamus.
 
     Kata Indonesia biasa TIDAK dijadikan istilah: judul sumber berbahasa Inggris tak akan
     cocok, dan tanpa istilah semua sumber justru dibiarkan lewat (lihat is_relevant).
@@ -255,6 +324,14 @@ def query_terms(query: str) -> set[str]:
         # dijadikan istilah: bahasa Indonesia dan Inggris tak dapat dibedakan dengan
         # andal per kata ("jaringan" vs "confidence"), dan bila salah tebak seluruh
         # sumber terbuang. Jaring pengaman di search_literature menangani kasus ini.
+    if not terms and expander is not None:
+        # Lapis 2: kamus tidak mengenali pertanyaan ini -> minta model menerjemahkan.
+        # Dipanggil SEKALI per run (bukan per pengulangan SC) agar konteks tiap
+        # pengulangan tetap identik. Kegagalan model = kembali ke perilaku lama.
+        try:
+            terms.update(_normalize_expanded(expander(query)))
+        except Exception:
+            pass
     return terms
 
 
@@ -297,13 +374,15 @@ def filter_relevant(papers: list[dict], terms: set[str]) -> tuple[list[dict], li
     return kept, dropped
 
 
-def arxiv_query(query: str) -> str:
+def arxiv_query(query: str, expander: Any = None) -> str:
     """Query arXiv: istilah Inggris paling SPESIFIK dari pertanyaan, maksimal dua.
 
     Urutan prioritas: frasa spesifik -> kata spesifik -> frasa luas. Di dalam tiap
     tingkat, istilah diurutkan menurut URUTAN KAMUS (bukan alfabetis) dan istilah yang
     hanya muncul di pertanyaan ini didahulukan, supaya pertanyaan berbeda tidak
     menghasilkan query yang sama.
+
+    `expander` diteruskan ke query_terms sebagai cadangan untuk pertanyaan di luar kamus.
     """
     low = _normalize(query)
     specific_phrase: list[tuple[int, str]] = []
@@ -330,6 +409,16 @@ def arxiv_query(query: str) -> str:
             # ("MobileNetV3" menemukan paper aslinya, "mobilenetv3" tidak).
             specific_word.append((0, token))
 
+    # Lapis 2: kamus tidak menghasilkan apa pun -> istilah hasil perluasan model dipakai
+    # sebagai query. Frasa lebih dulu (paling spesifik), lalu kata. Diurutkan agar
+    # query deterministik (set tidak punya urutan).
+    if not (specific_phrase or specific_word or broad) and expander is not None:
+        diperluas = sorted(query_terms(query, expander=expander))
+        for term in [t for t in diperluas if " " in t][:2]:
+            specific_phrase.append((0, term))
+        for term in [t for t in diperluas if " " not in t][:2]:
+            specific_word.append((0, term))
+
     for group in (specific_phrase, specific_word, broad):
         picked: list[str] = []
         used_orders: set[int] = set()
@@ -354,6 +443,46 @@ def arxiv_query(query: str) -> str:
     # pertanyaan Indonesia memang kurang cocok, tapi hasilnya tetap disaring is_relevant
     # dan kegagalannya tercatat di trace, bukan disembunyikan.
     return query
+
+
+EXPANDER_PROMPT = (
+    "Kamu penerjemah istilah untuk pencarian literatur akademik. "
+    "Ubah pertanyaan riset berikut menjadi 2-3 istilah pencarian BAHASA INGGRIS "
+    "yang paling spesifik dan lazim dipakai judul paper ilmiah (domain apa pun: "
+    "teknik, kesehatan, pertanian, sosial, ekonomi, komputer). "
+    "Balas HANYA JSON array of strings, tanpa penjelasan. Contoh: [\"organic fertilizer\", \"rice yield\"]"
+)
+
+
+def make_llm_expander(chat: Any) -> Any:
+    """Bungkus fungsi `chat(messages)->str` menjadi expander istilah (Lapis 2).
+
+    Dipakai HANYA bila kamus tidak mengenali pertanyaan, sehingga pertanyaan di luar
+    kamus tetap terarah dan sistem dapat menjawab bidang apa pun. Desain tetap menjaga
+    validitas eksperimen: satu panggilan per run (bukan per pengulangan self-consistency),
+    keluaran di-cache oleh pemanggil, dan kegagalan apa pun dikembalikan sebagai list
+    kosong sehingga pencarian kembali ke perilaku lama (ditandai unguided_search).
+    """
+    def expander(question: str) -> list[str]:
+        try:
+            raw = chat([{"role": "user", "content": f"{EXPANDER_PROMPT}\n\nPertanyaan riset: {question}"}])
+        except Exception:
+            return []
+        match = re.search(r"```(?:json)?\s*([\s\S]*?)```", raw or "")
+        text = (match.group(1) if match else (raw or "")).strip()
+        # ambil array JSON pertama yang muncul, abaikan teks basa-basi model
+        arr = re.search(r"\[[\s\S]*?\]", text)
+        if not arr:
+            return []
+        try:
+            import json as _json
+            data = _json.loads(arr.group(0))
+        except (TypeError, ValueError):
+            return []
+        if not isinstance(data, list):
+            return []
+        return [str(item) for item in data if isinstance(item, (str, int, float))]
+    return expander
 
 
 # =====================================================================
@@ -508,7 +637,8 @@ def _dedup(papers: list[dict]) -> list[dict]:
     return out
 
 
-def search_literature(query: str, max_per_provider: int = 4, pause: float = 0.0) -> dict:
+def search_literature(query: str, max_per_provider: int = 4, pause: float = 0.0,
+                      expander: Any = None) -> dict:
     """Gabung hasil semua provider. Return dict per provider + flag fallback.
 
     Tidak pernah raise — error per provider ditelan dan dilaporkan di 'errors'.
@@ -518,11 +648,26 @@ def search_literature(query: str, max_per_provider: int = 4, pause: float = 0.0)
 
     `pause` menambahkan jeda (detik) antarp penyedia. OpenAlex membalas HTTP 429 bila
     dipanggil terlalu rapat; jalankan dengan pause=1.0 saat mengeksekusi 20 pertanyaan.
+
+    `expander` (Lapis 2) adalah cadangan bila kamus tidak mengenali pertanyaan. Hasilnya
+    dihitung SEKALI di sini dan dipakai untuk saringan maupun query arXiv, sehingga satu
+    pertanyaan hanya memanggil model sekali.
     """
+    # Lapis 2: satu panggilan model per run (di-cache di dict ini) agar query dan
+    # saringan memakai istilah yang SAMA dan model tidak dipanggil berulang.
+    cache_perluasan: dict[str, set[str]] = {}
+
+    def _terms(text: str) -> set[str]:
+        if text not in cache_perluasan:
+            cache_perluasan[text] = query_terms(text, expander=expander)
+        return cache_perluasan[text]
+
+    terms_awal = _terms(query)
     result: dict[str, Any] = {"providers": {}, "providers_raw": {}, "filtered_out": {},
                               "_raw": {}, "errors": {}, "total": 0,
-                              "terms": sorted(query_terms(query)), "filter_disabled": False}
-    english = arxiv_query(query)
+                              "terms": sorted(terms_awal), "filter_disabled": False,
+                              "unguided_search": False}
+    english = arxiv_query(query, expander=expander)
     for position, (name, fn, query_text) in enumerate((
         ("arxiv", search_arxiv, english),
         ("crossref", search_crossref, query),
@@ -541,16 +686,28 @@ def search_literature(query: str, max_per_provider: int = 4, pause: float = 0.0)
             result["providers"][name] = []
             result["_raw"][name] = []
             result["providers_raw"][name] = 0
-    terms = query_terms(query)
+    terms = terms_awal
     for name in ("arxiv", "crossref", "openalex"):
         kept, dropped = filter_relevant(result["providers"][name], terms)
         result["providers"][name] = kept
         result["filtered_out"][name] = len(dropped)
-    # Jaring pengaman: bila saringan membuang SEMUA sumber padahal penyedia mengembalikan
-    # hasil, anggap istilah topiknya tidak memadai (mis. pertanyaan di luar kamus) dan
-    # pakai hasil mentahnya. Membiarkan pencarian kosong membuat langkah berikutnya SALAH
-    # karena data, bukan karena keraguan model — itu mengotori pengukuran.
-    if terms and not any(result["providers"].values()) and result["total"]:
+    # FAIL-CLOSED (Lapis 3). Dua kasus dibedakan dengan tegas:
+    #
+    # (a) terms KOSONG = pertanyaan di luar kamus, jadi pencarian tidak terarah: query yang
+    #     dikirim ke penyedia adalah teks pertanyaan mentah, dan tanpa istilah saringan
+    #     meloloskan SEMUA sumber apa pun bidangnya. Dulu hasil mentah ini tetap disuntik
+    #     ke prompt, sehingga pertanyaan teknik sipil bisa dijawab dengan paper AI (lihat
+    #     kasus "tulangan longitudinal bambu pada kolom"). Sekarang sumber mentah TIDAK
+    #     disuntik, run ditandai 'unguided_search', dan model kembali ke pengetahuannya.
+    #     Hitungan mentah tetap dicatat sebagai bahan Subbab 4.2.1.
+    # (b) terms ADA tapi membuang semua sumber = sinyal saringannya terlalu ketat, bukan
+    #     sumbernya salah. Jaring pengaman lama tetap dipakai: sumber mentah digunakan.
+    if not terms:
+        result["unguided_search"] = True
+        for name in ("arxiv", "crossref", "openalex"):
+            result["filtered_out"][name] = len(result["_raw"].get(name, []))
+            result["providers"][name] = []
+    elif not any(result["providers"].values()) and result["total"]:
         for name in ("arxiv", "crossref", "openalex"):
             result["providers"][name] = result["_raw"].get(name, [])
             result["filtered_out"][name] = 0
