@@ -125,6 +125,23 @@ node --test tests/uq-ui.test.js   # uji UI
 python -u e2e_test.py             # uji ujung ke ujung (butuh API key, memakai kuota)
 ```
 
+## Uji pertanyaan natural (di luar Tabel 4.1)
+Pertanyaan uji lintas bidang dijalankan dengan satu perintah. Pertanyaan otomatis
+disimpan ke `data/questions_natural.json` (kode `QN##`) lalu langsung dieksekusi,
+sehingga selalu memakai sistem terbaru: kamus lintas domain, saringan fail-closed,
+dan perluasan istilah oleh model bila kamus tidak mengenali pertanyaan.
+Trace-nya tersimpan terpisah di `data/runs_natural/` — **dataset Bab IV tidak tersentuh**.
+
+```bash
+python scripts/natural.py "Pengaruh pajak karbon terhadap harga BBM?"   # tambah + jalankan
+python scripts/natural.py --add "Pertanyaan lain?"                      # tambah saja
+python scripts/natural.py --run                                         # jalankan yang belum ada
+python scripts/natural.py --list                                        # lihat daftar
+```
+Setiap run mencatat `unguided_search` di trace. Nilai `true` berarti pertanyaan itu
+tidak terarah (kamus dan perluasan istilah sama-sama gagal); run seperti ini jangan
+dihitung sebagai pencarian literatur berhasil pada Subbab 4.2.1.
+
 ## Eksekusi 20 pertanyaan (Tabel 4.9)
 1. Buka `/penelitian`, jalankan Q01–Q20 satu kali (daftar di `data/questions.json`).
 2. Setiap eksekusi: klik **Unduh Confidence Trace**, simpan sebagai `run_01.json` … `run_20.json`.
