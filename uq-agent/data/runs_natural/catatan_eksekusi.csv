@@ -1,0 +1,2 @@
+run,kode,pertanyaan,tanggal,penyedia_berhasil,papers,gangguan
+run_N01,QN01,Pengaruh tulangan longitudinal bambu pada kolom,2026-12-25T04:24:13+00:00,crossref,3,openalex: HTTPStatusError: Client error '429 Too Many Requests' for url 'https://api.openalex.org/works?search=longitudinal+reinforcement+bamboo+column&per-page

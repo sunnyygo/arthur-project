@@ -9,6 +9,10 @@ Contoh:
     python scripts/run_batch.py --only Q01,Q02   # pertanyaan tertentu
     python scripts/run_batch.py --force          # timpa berkas yang sudah ada
     python scripts/run_batch.py --yes            # tanpa konfirmasi kuota
+
+Uji eksplorasi (di luar Tabel 4.1) memakai `--file` dan `--out` agar trace-nya TIDAK
+menimpa dataset penelitian di data/runs/:
+    python scripts/run_batch.py --file data/questions_natural.json --out data/runs_natural --yes
 """
 from __future__ import annotations
 
@@ -29,10 +33,11 @@ LOG_PATH = RUNS_DIR / "catatan_eksekusi.csv"
 LOG_FIELDS = ("run", "kode", "pertanyaan", "tanggal", "penyedia_berhasil", "papers", "gangguan")
 
 
-def _log_row(row: dict) -> None:
-    LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
-    exists = LOG_PATH.is_file()
-    with LOG_PATH.open("a", encoding="utf-8", newline="") as handle:
+def _log_row(row: dict, log_path: Path | None = None) -> None:
+    log_path = log_path or LOG_PATH
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    exists = log_path.is_file()
+    with log_path.open("a", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=LOG_FIELDS)
         if not exists:
             writer.writeheader()
@@ -44,7 +49,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--only", help="daftar kode dipisah koma, mis. Q01,Q05")
     parser.add_argument("--force", action="store_true", help="timpa berkas trace yang sudah ada")
     parser.add_argument("--yes", action="store_true", help="lanjut tanpa konfirmasi")
+    parser.add_argument("--file", help="berkas pertanyaan lain (default data/questions.json)")
+    parser.add_argument("--out", help="folder trace lain (default data/runs)")
     args = parser.parse_args(argv)
+
+    runs_dir = Path(args.out) if args.out else RUNS_DIR
+    log_path = runs_dir / "catatan_eksekusi.csv"
 
     load_env()
     backend = resolve_backend()
@@ -54,10 +64,11 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     wanted = {code.strip().upper() for code in args.only.split(",")} if args.only else None
-    items = [q for q in questions() if not wanted or q["id"].upper() in wanted]
-    RUNS_DIR.mkdir(parents=True, exist_ok=True)
+    sumber = Path(args.file) if args.file else None
+    items = [q for q in questions(sumber) if not wanted or q["id"].upper() in wanted]
+    runs_dir.mkdir(parents=True, exist_ok=True)
     todo = [q for q in items
-            if args.force or not (RUNS_DIR / f"run_{q['id'][1:]}.json").exists()]
+            if args.force or not (runs_dir / f"run_{q['id'][1:]}.json").exists()]
     if not todo:
         print("Semua trace sudah ada. Pakai --force untuk mengulang.")
         return 0
@@ -70,7 +81,7 @@ def main(argv: list[str] | None = None) -> int:
     engine = ResearchEngine(backend=backend)
     gagal = 0
     for index, item in enumerate(todo, start=1):
-        path = RUNS_DIR / f"run_{item['id'][1:]}.json"
+        path = runs_dir / f"run_{item['id'][1:]}.json"
         print(f"[{index}/{len(todo)}] {item['id']} {item['question'][:70]}…", flush=True)
         t0 = time.time()
         try:
@@ -82,7 +93,7 @@ def main(argv: list[str] | None = None) -> int:
             print("   (tidak ada hasil tersimpan; jalankan ulang pertanyaan ini nanti)", file=sys.stderr)
             _log_row({"run": path.stem, "kode": item["id"], "pertanyaan": item["question"],
                       "tanggal": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                      "penyedia_berhasil": "", "papers": 0, "gangguan": sebab})
+                      "penyedia_berhasil": "", "papers": 0, "gangguan": sebab}, log_path)
             continue
         path.write_text(json.dumps(trace, ensure_ascii=False, indent=2), encoding="utf-8")
         lit = trace["steps"][0].get("literature_search", {})
@@ -94,11 +105,11 @@ def main(argv: list[str] | None = None) -> int:
                               .astimezone().isoformat(timespec="seconds"),
             "penyedia_berhasil": ",".join(ok_providers), "papers": lit.get("n_papers_injected", 0),
             "gangguan": gangguan,
-        })
+        }, log_path)
         skor = " ".join(f"{s['stage']}={s['score']:.2f}" for s in trace["steps"])
         print(f"   selesai {time.time() - t0:.0f}s → {path.name} | {skor}")
 
-    print(f"\nSelesai. Trace: {RUNS_DIR} | log: {LOG_PATH} | gagal: {gagal}")
+    print(f"\nSelesai. Trace: {runs_dir} | log: {log_path} | gagal: {gagal}")
     return 0 if not gagal else 1
 
 
