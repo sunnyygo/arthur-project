@@ -14,11 +14,13 @@ Satu langkah = 5 pemanggilan model (1 keluaran asli + 3 pengulangan + 1 elisitas
 
 ## Dua tampilan
 - **Pengguna** `GET /` → hanya yang perlu diketahui pengguna: jawaban, tingkat keyakinan
-  (cukup yakin / perlu dicek / kurang yakin), panduan verifikasi, dan sumber. Skor VC, SC,
-  VC+SC, pengulangan, dan trace tidak pernah dikirim ke klien.
+  (cukup yakin / perlu dicek / kurang yakin), ringkasan keyakinan per tahap (4 tahap, label saja),
+  panduan verifikasi, dan sumber. Pengguna juga bisa mengunduh trace versi **teks (.txt)** atau
+  **gambar (.svg)**. Skor VC, SC, VC+SC, pengulangan, angka mentah, dan nama model tidak pernah
+  dikirim ke klien.
 - **Penelitian** `GET /penelitian` (HTTP Basic auth dari `UQ_RESEARCH_USER` /
   `UQ_RESEARCH_PASSWORD` di `.env`) → confidence trace lengkap: VC saja, SC saja, VC + SC per
-  langkah, 3 pengulangan, jawaban mentah keyakinan, unduh Confidence Trace (JSON), label
+  langkah, 3 pengulangan, jawaban mentah keyakinan, unduh Confidence Trace (.txt/.svg), label
   ground truth, serta analisis 3 pengukuran (ECE, Brier, Precision, Recall, F1, bootstrap).
   Tanpa kredensial: 401; env belum diisi: 503.
 
@@ -185,7 +187,9 @@ Kolom `kode` sudah otomatis memetakan trace ke `Q01`–`Q20` atau `QN01`–`QN10
 
 ## Eksekusi 20 pertanyaan (Tabel 4.9)
 1. Buka `/penelitian`, jalankan Q01–Q20 satu kali (daftar di `data/questions.json`).
-2. Setiap eksekusi: klik **Unduh Confidence Trace**, simpan sebagai `run_01.json` … `run_20.json`.
+2. Setiap eksekusi: klik **Trace (.txt)** untuk keterangan yang bisa dibaca, atau **Trace (.svg)**
+   untuk gambar (buka di peramban → simpan sebagai PNG untuk lampiran laporan). Tidak ada lagi
+   unduhan JSON; server hanya mengubah trace jadi teks/gambar, tanpa menyimpan apa pun.
 3. Riwayat tersimpan di `localStorage` peramban (maks. 50 eksekusi); server tidak menyimpan hasil.
 4. Isi kolom ground truth (BENAR/SALAH) lalu **Ekspor CSV perbandingan 3 pengukuran** untuk
    bahan Tabel 4.12–4.16.

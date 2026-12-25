@@ -663,7 +663,8 @@ function addAgentMsg(t) {
         <span class="who">Agent</span>
         <span class="meta">Model ${esc(t.model)} · temp ${t.temperature} · ${Math.round(t.duration_s)}s ·
           <b style="color:${nAlert ? 'var(--warn)' : 'var(--ok)'}">${nAlert} langkah perlu perhatian</b></span>
-        <button class="btn-dl" onclick="unduhTrace('${t.run_id}')">Unduh Confidence Trace</button>
+        <button class="btn-dl" onclick="unduhTrace('${t.run_id}', 'teks')">Trace (.txt)</button>
+        <button class="btn-dl" onclick="unduhTrace('${t.run_id}', 'gambar')">Trace (.svg)</button>
       </div>
       <div class="conclusion anim-in">${formatOutput(lastStage, conclusion)}</div>
       ${litHtml(t)}
@@ -864,18 +865,31 @@ function exportComparison() {
 }
 
 /* ===== unduh Confidence Trace (JSON, seluruh medan Tabel 4.6) ===== */
-function unduhTrace(runId) {
+/* ===== unduh Confidence Trace: keterangan teks atau gambar, bukan JSON ===== */
+async function unduhTrace(runId, bentuk = 'teks') {
   const hit = loadLocal().find(r => r.run_id === runId);
   if (!hit) return;
-  const blob = new Blob([JSON.stringify(hit.trace, null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `confidence-trace-${runId}.json`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
+  const jalur = bentuk === 'gambar' ? '/api/trace/image' : '/api/trace/text';
+  const ekstensi = bentuk === 'gambar' ? 'svg' : 'txt';
+  try {
+    const r = await fetch(API + jalur, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ trace: hit.trace })
+    });
+    if (!r.ok) throw new Error(r.statusText);
+    const blob = await r.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `confidence-trace-${runId}.${ekstensi}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    document.getElementById('status').textContent = 'Gagal mengunduh trace: ' + e.message;
+  }
 }
 
 function openRun(id) {

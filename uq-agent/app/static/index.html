@@ -147,6 +147,16 @@
   .badge.PERLU { background: var(--warn-bg); color: var(--warn); }
   .badge.TIDAK { background: var(--bad-bg); color: var(--bad); }
 
+  /* ringkasan confidence trace (dalam kartu jawaban) */
+  .trace-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px dashed var(--border); font-size: .82rem; }
+  .trace-row:last-of-type { border-bottom: none; }
+  .trace-dl { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .trace-dl button {
+    padding: 7px 13px; border-radius: var(--radius-sm); border: 1px solid var(--border);
+    background: #fff; cursor: pointer; font: inherit; font-size: .78rem; font-weight: 600; color: var(--text);
+  }
+  .trace-dl button:hover { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+
   .lit-box { margin-top: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--panel); overflow: hidden; }
   .lit-head {
     display: flex; align-items: center; gap: 8px; width: 100%;
@@ -342,6 +352,58 @@ function sourcesHtml(sources) {
 }
 function toggleLit(btn) { btn.closest('.lit-box').classList.toggle('open'); }
 
+/* ===== ringkasan confidence trace + unduh (.txt / .svg), bukan JSON ===== */
+function traceHtml(item) {
+  const r = item.ringkasan;
+  if (!r || !Array.isArray(r.tahap) || !r.tahap.length) return '';
+  const baris = r.tahap.map(t => `
+      <div class="trace-row">
+        <span>${esc(t.nama)}</span>
+        <span class="badge ${confidenceClass(t.label)}">${esc(t.label)}</span>
+      </div>`).join('');
+  const n = (r.sumber || []).length;
+  return `
+    <div class="lit-box">
+      <button class="lit-head" onclick="toggleLit(this)">Ringkasan keyakinan per tahap <span class="lit-chevron">▼</span></button>
+      <div class="lit-body">
+        ${baris}
+        <div class="trace-dl">
+          <button onclick="unduhTraceTeks('${item.id}')">Unduh keterangan (.txt)</button>
+          <button onclick="unduhTraceGambar('${item.id}')">Unduh gambar (.svg)</button>
+        </div>
+        <div class="guidance" style="margin-top:8px">
+          ${n} sumber dipakai. Gambar SVG bisa dibuka di peramban, lalu disimpan sebagai PNG.
+        </div>
+      </div>
+    </div>`;
+}
+
+async function unduhTraceDari(id, jalur, nama) {
+  const item = loadLocal().find(x => x.id === id);
+  if (!item || !item.ringkasan) return;
+  try {
+    const r = await fetch(API + jalur, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ trace: item.ringkasan })
+    });
+    if (!r.ok) throw new Error(r.statusText);
+    const blob = await r.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = nama;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    document.getElementById('status').textContent = 'Gagal mengunduh: ' + e.message;
+  }
+}
+function unduhTraceTeks(id) { return unduhTraceDari(id, '/api/trace/text', 'confidence-trace.txt'); }
+function unduhTraceGambar(id) { return unduhTraceDari(id, '/api/trace/image', 'confidence-trace.svg'); }
+
 function cardHtml(item) {
   const prose = esc(item.answer || '').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/^#{1,3}\s*(.+)$/gm, '<b>$1</b>');
   return `
@@ -352,6 +414,7 @@ function cardHtml(item) {
       </div>
       <div class="conclusion anim-in"><div class="out-prose">${prose}</div></div>
       ${sourcesHtml(item.sources)}
+      ${traceHtml(item)}
       ${item.guidance ? `<div class="guidance">${esc(item.guidance)}</div>` : ''}
       <div class="msg-time">${jamSekarang(item.time)}</div>
     </div>`;
@@ -440,6 +503,7 @@ async function runScenario(question) {
       confidence: body.confidence || 'tidak diketahui',
       guidance: body.guidance || '',
       sources: body.sources || [],
+      ringkasan: body.ringkasan || null,
       time: Date.now() / 1000
     };
     removeLoadingMsg();

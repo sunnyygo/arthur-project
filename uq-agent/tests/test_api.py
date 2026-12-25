@@ -29,9 +29,25 @@ def test_public_run_returns_only_user_fields(client):
     r = client.post("/api/run", json={"scenario": "Apakah verbalized confidence bisa diandalkan?"})
     assert r.status_code == 200
     body = r.json()
-    assert set(body) == {"answer", "confidence", "guidance", "sources"}
+    assert set(body) == {"answer", "confidence", "guidance", "sources", "ringkasan"}
     assert body["confidence"] in {"cukup yakin", "perlu dicek", "kurang yakin", "tidak diketahui"}
     assert body["guidance"]
+
+
+def test_public_run_ringkasan_tanpa_medan_penelitian(client):
+    """Ringkasan di halaman pengguna tidak boleh memuat angka mentah penelitian."""
+    body = client.post("/api/run", json={"scenario": "Apa itu uji coba?"}).json()
+    ringkas = body["ringkasan"]
+    assert len(ringkas["tahap"]) == 4
+    assert ringkas["keyakinan_akhir"] in {"cukup yakin", "perlu dicek", "kurang yakin", "tidak diketahui"}
+    teks = json.dumps(ringkas)
+    for terlarang in ("measurements", "vc_only", "sc_only", "repetitions",
+                      "verbalized_raw", "consistency", "run_id", "scenario_id"):
+        assert terlarang not in teks
+    # nama model tidak ditampilkan ke pengguna (hanya untuk peneliti)
+    assert ringkas["model"] == ""
+    # sumber yang tampil harus sama dengan daftar sumber publik
+    assert [s["judul"] for s in ringkas["sumber"]] == [s["title"] for s in body["sources"]]
 
 
 def test_research_run_returns_full_trace_without_persistence(client, research_env):

@@ -9,11 +9,12 @@ import time
 from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request, status
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, field_validator
 
 from app.analysis import compare_measurements
+from app.ringkasan_trace import gambar_trace, ringkas_trace, teks_trace
 from app.engine import ResearchEngine, resolve_backend
 
 app = FastAPI(title="UQ Agent — Confidence Trace", version="1.3.0")
@@ -92,6 +93,9 @@ def public_result(trace: dict[str, Any]) -> dict[str, Any]:
         "confidence": confidence,
         "guidance": "Gunakan sumber sebagai bahan awal dan verifikasi klaim penting sebelum dijadikan rujukan.",
         "sources": _public_sources(steps),
+        # ringkasan per tahap: dasar tombol unduh trace (.txt / .svg) di halaman pengguna.
+        # Hanya berisi label & nama tahap — angka mentah dan medan penelitian tidak ikut.
+        "ringkasan": ringkas_trace(trace, publik=True),
     }
 
 
@@ -178,6 +182,56 @@ def compare_runs(payload: CompareIn, _: str = Depends(require_research_auth)):
 @app.get("/")
 def index():
     return FileResponse(PUBLIC_HTML, headers={"Cache-Control": "no-store"})
+
+
+# ------------------------------------------------------------------ unduh trace
+BATAS_TRACE = 5 * 1024 * 1024  # 5 MB: trace terbesar ~200 KB, jadi 5 MB sudah longgar
+
+
+class TraceIn(BaseModel):
+    """Trace dari peramban pengguna. Server tidak menyimpan apa pun."""
+
+    trace: dict[str, Any]
+
+    @field_validator("trace")
+    @classmethod
+    def harus_objek(cls, value: Any) -> dict[str, Any]:
+        if not isinstance(value, dict):
+            raise ValueError("trace harus berupa objek")
+        if len(json.dumps(value, ensure_ascii=False)) > BATAS_TRACE:
+            raise ValueError("trace terlalu besar")
+        return value
+
+
+def _nama_berkas(pertanyaan: str) -> str:
+    """Nama berkas aman: hanya huruf/angka/tanda hubung, maksimal 40 karakter."""
+    bersih = re.sub(r"[^a-z0-9]+", "-", (pertanyaan or "").lower()).strip("-")
+    return (bersih[:40].strip("-") or "trace")
+
+
+def _berkas_unduhan(isi: str, jenis: str, nama: str) -> Response:
+    return Response(
+        content=isi,
+        media_type=jenis,
+        headers={"Content-Disposition": f'attachment; filename="{nama}"',
+                 "Cache-Control": "no-store"},
+    )
+
+
+@app.post("/api/trace/text")
+def trace_text(payload: TraceIn):
+    """Confidence trace versi teks (bisa dibuka di Notepad / disalin ke laporan)."""
+    ringkas = payload.trace
+    return _berkas_unduhan(teks_trace(ringkas), "text/plain; charset=utf-8",
+                           f"confidence-trace-{_nama_berkas(ringkas.get('question'))}.txt")
+
+
+@app.post("/api/trace/image")
+def trace_image(payload: TraceIn):
+    """Confidence trace versi gambar SVG (buka di peramban, simpan sebagai PNG)."""
+    ringkas = payload.trace
+    return _berkas_unduhan(gambar_trace(ringkas), "image/svg+xml",
+                           f"confidence-trace-{_nama_berkas(ringkas.get('question'))}.svg")
 
 
 @app.get("/penelitian")
