@@ -124,11 +124,22 @@ Aturan yang dibekukan (tulis di Subbab 3.6/4.2.1):
 
 4. Salin `.env.example` menjadi `.env`, isi `UQ_LLM_API_KEY` (Gemini API key) dan ganti
    `UQ_RESEARCH_USER` / `UQ_RESEARCH_PASSWORD`. Tanpa API key, sistem memakai backend tiruan.
-5. Jalankan server:
+5. Jalankan server — **wajib pakai `--env-file .env`**:
    ```bash
-   python -m uvicorn app.main:app --reload
+   python -m uvicorn app.main:app --reload --env-file .env
    ```
    Buka `http://127.0.0.1:8000` (pengguna) atau `http://127.0.0.1:8000/penelitian` (penelitian).
+
+   > **Kenapa `--env-file` wajib?** Aplikasi membaca variabel dari lingkungan sistem
+   > (`os.environ`), bukan membaca berkas `.env` sendiri. Tanpa `--env-file .env`,
+   > halaman `/penelitian` menjawab **503 "Akses penelitian belum dikonfigurasi"** dan
+   > model jatuh ke backend tiruan. Server produksi memakai `EnvironmentFile=` pada unit
+   > systemd untuk keperluan yang sama.
+
+   Kalau `.env` belum ada sama sekali, salin dulu:
+   ```bash
+   cp .env.example .env
+   ```
 
 ## Tes
 ```bash
