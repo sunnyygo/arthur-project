@@ -61,6 +61,20 @@ def test_perintah_tanpa_run_tetap_mengeksekusi(tmp_path, monkeypatch):
     assert json.loads(p.read_text(encoding="utf-8"))[0]["id"] == "QN01"
 
 
+def test_add_tidak_menjalankan_batch(tmp_path, monkeypatch):
+    """--add hanya menyimpan. Bila ikut menjalankan batch, memasukkan beberapa
+    pertanyaan berturut-turut mengeksekusi ulang semuanya dan menghabiskan kuota."""
+    p = _berkas(tmp_path)
+    monkeypatch.setattr(natural, "BERKAS", p)
+
+    def boom(argv):
+        raise AssertionError("--add tidak boleh menjalankan batch")
+
+    monkeypatch.setattr(natural.run_batch, "main", boom)
+    assert natural.main(["--add", "Pertanyaan yang cuma disimpan?"]) == 0
+    assert json.loads(p.read_text(encoding="utf-8"))[0]["id"] == "QN01"
+
+
 def test_list_tidak_menjalankan_apa_pun(tmp_path, monkeypatch, capsys):
     p = _berkas(tmp_path)
     natural.simpan([{"id": "QN01", "question": "Soal?", "bidang": "Uji", "tingkat": "Natural"}], path=p)

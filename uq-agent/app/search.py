@@ -145,6 +145,45 @@ TOPIC_TERMS: dict[str, dict[str, list[str]]] = {
     "pemasaran digital": {"en": ["digital marketing"], "id": ["pemasaran digital"]},
     "keputusan pembelian": {"en": ["purchase decision"], "id": ["keputusan pembelian"]},
     "umkm": {"en": ["small medium enterprise"], "id": ["umkm"]},
+    # --- teknik sipil lanjutan (uji QN02-QN03): pondasi dalam & jalan rel
+    "pondasi": {"en": ["foundation", "pile foundation"], "id": ["pondasi"]},
+    "tiang pancang": {"en": ["pile", "driven pile"], "id": ["tiang pancang"]},
+    "pancang": {"en": ["pile"], "id": ["pancang"]},
+    "tiang": {"en": ["pile"], "id": ["tiang"]},
+    "penurunan": {"en": ["settlement"], "id": ["penurunan"]},
+    "daya dukung": {"en": ["bearing capacity"], "id": ["daya dukung"]},
+    "jalan rel": {"en": ["railway track"], "id": ["jalan rel"]},
+    "rel": {"en": ["railway", "rail"], "id": ["rel"]},
+    "regresi": {"en": ["regression"], "id": ["regresi"]},
+    "tren": {"en": ["trend projection"], "id": ["tren"]},
+    # --- pendidikan lanjutan (uji QN04-QN06)
+    "lembar kerja": {"en": ["worksheet", "e-worksheet"], "id": ["lembar kerja"]},
+    "bahan ajar": {"en": ["teaching material", "learning material"], "id": ["bahan ajar"]},
+    "literasi": {"en": ["literacy"], "id": ["literasi"]},
+    "matematika": {"en": ["mathematics", "mathematical"], "id": ["matematika"]},
+    "representasi": {"en": ["representation"], "id": ["representasi"]},
+    "berpikir": {"en": ["thinking"], "id": ["berpikir"]},
+    "kemampuan": {"en": ["ability", "skills"], "id": ["kemampuan"]},
+    "reflektif": {"en": ["reflective"], "id": ["reflektif"]},
+    # --- teknik mesin & manufaktur (uji QN07, QN08, QN10)
+    "perlakuan panas": {"en": ["heat treatment"], "id": ["perlakuan panas"]},
+    "alumunium": {"en": ["aluminium", "aluminum"], "id": ["alumunium"]},
+    "aluminium": {"en": ["aluminium", "aluminum"], "id": ["aluminium"]},
+    "milling": {"en": ["milling"], "id": ["milling"]},
+    "pemesinan": {"en": ["machining"], "id": ["pemesinan"]},
+    "kekasaran": {"en": ["surface roughness"], "id": ["kekasaran"]},
+    "kedalaman potong": {"en": ["depth of cut"], "id": ["kedalaman potong"]},
+    "vakum": {"en": ["vacuum"], "id": ["vakum"]},
+    "ejektor": {"en": ["ejector"], "id": ["ejektor"]},
+    "venturi": {"en": ["venturi"], "id": ["venturi"]},
+    "validasi": {"en": ["validation"], "id": ["validasi"]},
+    # --- teknik material (uji QN09)
+    "keramik": {"en": ["ceramic"], "id": ["keramik"]},
+    "komposit": {"en": ["composite"], "id": ["komposit"]},
+    "mikrostruktur": {"en": ["microstructure"], "id": ["mikrostruktur"]},
+    "silika": {"en": ["silica"], "id": ["silika"]},
+    "pellet": {"en": ["pellet"], "id": ["pellet"]},
+    "panel": {"en": ["panel"], "id": ["panel"]},
 }
 
 # Istilah pendek/umum: harus muncul dua kali, karena kata tunggal seperti
@@ -196,6 +235,9 @@ _ID_STOPWORDS = {
     "bahasa", "besar", "kecil", "baru", "lama", "sama", "berbeda", "tersebut",
     "sebuah", "suatu", "para", "setiap", "saat", "ketika", "jika", "bila",
     "sesuatu", "sebagian", "seluruh", "beberapa", "lain", "lainnya", "mungkin",
+    # kata penghubung khas judul skripsi — bukan istilah topik, jangan dikirim ke penyedia
+    "akibat", "sentris", "sebagai", "proses", "uji", "studi", "kajian", "ditinjau",
+    "berbasis", "berdasarkan", "terbaru", "tertentu", "umum", "khusus",
 }
 
 # Akhiran khas bahasa Indonesia: dipakai untuk mengenali kata Indonesia yang tidak
@@ -254,11 +296,24 @@ def _normalize(text: str) -> str:
 
 
 def _is_indonesian(text: str) -> bool:
-    """Perkiraan kasar: ada kata fungsi bahasa Indonesia khas."""
+    """Perkiraan kasar: ada kata fungsi atau imbuhan khas bahasa Indonesia.
+
+    Dulu hanya kata tanya ("apa", "bagaimana") yang dicek, sehingga judul skripsi
+    berbentuk frasa nominal seperti "Penurunan Pondasi Tiang Pancang Akibat Arsial
+    Sentris" dianggap pertanyaan Inggris. Akibatnya kata Indonesia lolos menjadi
+    istilah pencarian dan query Crossref/OpenAlex balik 0 hasil.
+    """
     low = _normalize(text)
     markers = ("apa", "apakah", "bagaimana", "mengapa", "yang", "dan", "itu", "pada",
-               "untuk", "dengan", "tidak", "bisa", "dari", "terhadap", "atau")
-    return any(re.search(rf"\b{re.escape(m)}\b", low) for m in markers)
+               "untuk", "dengan", "tidak", "bisa", "dari", "terhadap", "atau",
+               "akibat", "sebagai", "berbasis", "terhadap", "secara", "di", "ke")
+    if any(re.search(rf"\b{re.escape(m)}\b", low) for m in markers):
+        return True
+    # Imbuhan khas Indonesia pada minimal dua kata (mis. "Penurunan", "Pancang",
+    # "Perlakuan") menandakan teks Indonesia meski tanpa kata tanya.
+    berimbuhan = sum(1 for tok in _LATIN_TOKEN.findall(text or "")
+                     if _is_indonesian_word(tok))
+    return berimbuhan >= 2
 
 
 def _normalize_expanded(raw: Any) -> list[str]:
@@ -313,9 +368,6 @@ def query_terms(query: str, expander: Any = None) -> set[str]:
         if _looks_technical(token):
             terms.add(token_low)
             terms.add(token)          # huruf asli (MobileNetV3) untuk judul sumber
-        elif token_low in _ID_TOPIC_WORDS:
-            # istilah Indonesia: hanya dipakai untuk mencocokkan judul sumber Indonesia
-            terms.add(token_low)
         elif english_question and token_low not in _EN_STOPWORDS and len(token_low) >= 4:
             # pertanyaan berbahasa Inggris: kata isinya dipakai apa adanya
             terms.add(token_low)
@@ -458,8 +510,13 @@ def english_query_text(query: str, expander: Any = None) -> str:
     # Buang istilah berbahasa Indonesia: Crossref/OpenAlex tak mengindeksnya, jadi
     # kata seperti "bambu"/"kolom" hanya menambah derau dan menurunkan presisi.
     indo = set(TOPIC_TERMS)
+    inggris_kamus: set[str] = set()
     for pair in TOPIC_TERMS.values():
         indo.update(pair["id"])
+        inggris_kamus.update(pair["en"])
+    # Istilah yang sama dalam dua bahasa ("milling", "venturi", "keramik"/"ceramic")
+    # TIDAK boleh dibuang: ia sah dipakai sebagai kata kunci Inggris.
+    indo -= inggris_kamus
     inggris = {t for t in terms if t not in indo and all(ord(c) < 128 for c in t)}
     # Istilah pendek yang sudah tercakup istilah lebih panjang dibuang
     # ("reinforcement" vs "longitudinal reinforcement") supaya tidak diulang.
@@ -471,7 +528,11 @@ def english_query_text(query: str, expander: Any = None) -> str:
     )
     if not ringkas:
         return (query or "").strip()
-    return " ".join(ringkas[:6])
+    # Jaring terakhir: jangan pernah mengirim kata Indonesia ke Crossref/OpenAlex.
+    aman = [k for k in ringkas if k.lower() not in _ID_STOPWORDS and k.lower() not in indo]
+    if not aman:
+        return (query or "").strip()
+    return " ".join(aman[:6])
 
 
 EXPANDER_PROMPT = (

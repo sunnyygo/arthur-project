@@ -643,6 +643,60 @@ class TestKamusLintasDomain:
 
 
 # ------------------------------------- Lapis 2: perluasan istilah oleh model
+class TestPertanyaanNaturalLintasBidang:
+    """10 pertanyaan uji natural (QN01-QN10) harus keluar sebagai query Inggris.
+
+    Temuan saat uji nyata: `_ID_TOPIC_WORDS` (sisa desain ketika kamus masih domain AI)
+    membuat kata Indonesia seperti "pondasi", "penurunan", "pancang" lolos menjadi
+    istilah. Akibatnya query yang dikirim ke Crossref/OpenAlex tetap berbahasa Indonesia
+    dan balik 0 hasil. Kata Indonesia TIDAK boleh dipakai sebagai istilah pencarian.
+    """
+
+    INDO = ("penurunan", "pondasi", "tiang", "pancang", "akibat", "sentris", "arsial",
+            "pengaruh", "terhadap", "proses", "validasi", "sebagai", "alat", "regresi",
+            "bahan", "ajar", "panas", "kemampuan", "berpikir", "kerja", "lembar")
+
+    def test_tidak_ada_kata_indonesia_di_query_penyedia(self):
+        from app.search import english_query_text
+        for teks in (
+            "Penurunan Pondasi Tiang Pancang Akibat Arsial Sentris",
+            "Pengaruh Axial Depth of cut di proses slot milling",
+            "Uji validasi venturi water jet ejektor sebagai alat vakum",
+            "Perlakuan Panas T6 pada Alumunium",
+        ):
+            hasil = english_query_text(teks).lower().split()
+            for kata in self.INDO:
+                assert kata not in hasil, f"kata Indonesia {kata!r} masih ikut: {hasil}"
+
+    def test_istilah_teknik_sipil_dikenali(self):
+        from app.search import english_query_text
+        hasil = english_query_text("Penurunan Pondasi Tiang Pancang Akibat Arsial Sentris").lower()
+        assert "pile" in hasil, hasil
+        assert "settlement" in hasil, hasil
+
+    def test_istilah_teknik_mesin_dikenali(self):
+        from app.search import english_query_text
+        hasil = english_query_text("Perlakuan Panas T6 pada Alumunium").lower()
+        assert "aluminium" in hasil or "aluminum" in hasil, hasil
+        assert "heat treatment" in hasil, hasil
+
+    def test_pertanyaan_di_luar_kamus_memakai_perluasan_model(self):
+        from app.search import english_query_text
+        dipanggil = []
+
+        def expander(teks):
+            dipanggil.append(teks)
+            return ["e-worksheet", "mathematical literacy"]
+
+        # pertanyaan ini sengaja dipilih yang belum ada di kamus (bidang kesehatan jiwa)
+        hasil = english_query_text(
+            "Bagaimana pengaruh terapi musik terhadap kecemasan pasien praoperasi?",
+            expander=expander,
+        ).lower()
+        assert dipanggil, "kamus tidak mengenali -> model harus diminta perluasan"
+        assert "literacy" in hasil, hasil
+
+
 class TestQueryBahasaInggrisUntukPenyedia:
     """Crossref & OpenAlex harus menerima istilah Inggris, bukan teks Indonesia mentah.
 

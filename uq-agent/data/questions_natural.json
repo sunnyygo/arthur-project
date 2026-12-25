@@ -1,3 +1,12 @@
 [
-  {"id": "QN01", "question": "Pengaruh tulangan longitudinal bambu pada kolom", "bidang": "Teknik sipil", "tingkat": "Natural"}
+  {"id": "QN01", "question": "Pengaruh tulangan longitudinal bambu pada kolom", "bidang": "Teknik sipil", "tingkat": "Natural"},
+  {"id": "QN02", "question": "Penurunan Pondasi Tiang Pancang Akibat Arsial Sentris", "bidang": "Teknik sipil", "tingkat": "Natural"},
+  {"id": "QN03", "question": "Pengembangan Ronway Berdasarkan Metode Trend Projection dengan regresi", "bidang": "Teknik sipil", "tingkat": "Natural"},
+  {"id": "QN04", "question": "Pengaruh Lembar kerja elektronik terhadap literasi matematika", "bidang": "Pendidikan", "tingkat": "Natural"},
+  {"id": "QN05", "question": "Pengaruh Pendekatan Open-Ended terhadap Kemampuan Representasi Matematis dan Mathematical Habits of Mind", "bidang": "Pendidikan", "tingkat": "Natural"},
+  {"id": "QN06", "question": "Pengembangan Bahan Ajar Berbasis Model Pembelajaran Reflekrif untuk kemampuan berpikir", "bidang": "Pendidikan", "tingkat": "Natural"},
+  {"id": "QN07", "question": "Pengaruh Axial Depth of cut di proses slot milling", "bidang": "Teknik mesin", "tingkat": "Natural"},
+  {"id": "QN08", "question": "Perlakuan Panas T6 pada Alumunium", "bidang": "Teknik mesin", "tingkat": "Natural"},
+  {"id": "QN09", "question": "Penekanan pellet silika terhadap mikrostruktur plat panel keramik komposit", "bidang": "Teknik material", "tingkat": "Natural"},
+  {"id": "QN10", "question": "Uji validasi venturi water jet ejektor sebagai alat vakum", "bidang": "Teknik mesin", "tingkat": "Natural"}
 ]

@@ -89,9 +89,12 @@ def main(argv: list[str] | None = None) -> int:
     if teks:
         item = tambah(teks, args.bidang)
         print(f"tersimpan: {item['id']}  {item['question']}")
-        if not args.run:
-            # tanpa --run tetap langsung dieksekusi supaya pertanyaan baru tidak menggantung
-            args.run = True
+        # --add hanya menyimpan; eksekusi terjadi lewat --run (atau perintah berikutnya).
+        # Tanpa ini, memasukkan beberapa pertanyaan berturut-turut akan mengeksekusi
+        # batch penuh setiap kali dan menghabiskan kuota model.
+        if args.add:
+            return 0
+        args.run = True
 
     if not args.run:
         parser.print_help()
