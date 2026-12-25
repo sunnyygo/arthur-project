@@ -142,6 +142,15 @@ Setiap run mencatat `unguided_search` di trace. Nilai `true` berarti pertanyaan 
 tidak terarah (kamus dan perluasan istilah sama-sama gagal); run seperti ini jangan
 dihitung sebagai pencarian literatur berhasil pada Subbab 4.2.1.
 
+Untuk meringkas hasilnya jadi tabel siap salin ke laporan (tanpa memanggil model):
+
+```bash
+python scripts/ringkas_natural.py
+```
+
+Keluaran `data/runs_natural/tabel.md` (siap salin ke Word) dan `ringkasan.json`
+(semua angka, untuk diperiksa ulang).
+
 ## Eksekusi 20 pertanyaan (Tabel 4.9)
 1. Buka `/penelitian`, jalankan Q01–Q20 satu kali (daftar di `data/questions.json`).
 2. Setiap eksekusi: klik **Unduh Confidence Trace**, simpan sebagai `run_01.json` … `run_20.json`.
