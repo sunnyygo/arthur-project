@@ -150,6 +150,8 @@
   /* ringkasan confidence trace (dalam kartu jawaban) */
   .trace-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px dashed var(--border); font-size: .82rem; }
   .trace-row:last-of-type { border-bottom: none; }
+  .trace-isi { margin: 4px 0 10px; padding-left: 20px; font-size: .78rem; color: var(--text-soft); line-height: 1.5; }
+  .trace-isi li { margin-bottom: 4px; word-break: break-word; }
   .trace-dl { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
   .trace-dl button {
     padding: 7px 13px; border-radius: var(--radius-sm); border: 1px solid var(--border);
@@ -360,7 +362,8 @@ function traceHtml(item) {
       <div class="trace-row">
         <span>${esc(t.nama)}</span>
         <span class="badge ${confidenceClass(t.label)}">${esc(t.label)}</span>
-      </div>`).join('');
+      </div>
+      ${(t.isi && t.isi.length) ? `<ul class="trace-isi">${t.isi.slice(0, 4).map(b => `<li>${esc(b)}</li>`).join('')}</ul>` : ''}`).join('');
   const n = (r.sumber || []).length;
   return `
     <div class="lit-box">

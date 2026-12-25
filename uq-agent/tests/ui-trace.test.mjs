@@ -45,10 +45,14 @@ const ringkasan = {
   keyakinan_akhir: 'cukup yakin',
   tingkat_akhir: 'tinggi',
   tahap: [
-    { nama: 'Pencarian sumber', keyakinan: 'sedang', label: 'perlu dicek', status: 'verifikasi ulang sumbernya' },
-    { nama: 'Ekstraksi informasi', keyakinan: 'sedang', label: 'perlu dicek', status: 'verifikasi ulang sumbernya' },
-    { nama: 'Sintesis', keyakinan: 'tinggi', label: 'cukup yakin', status: 'tidak perlu tindakan' },
-    { nama: 'Penyimpulan', keyakinan: 'tinggi', label: 'cukup yakin', status: 'tidak perlu tindakan' }
+    { nama: 'Pencarian sumber', keyakinan: 'sedang', label: 'perlu dicek', status: 'verifikasi ulang sumbernya',
+      isi: ['1. Paper <script>jahat</script>'] },
+    { nama: 'Ekstraksi informasi', keyakinan: 'sedang', label: 'perlu dicek', status: 'verifikasi ulang sumbernya',
+      isi: ['1. Klaim penting soal bambu. — Paper A'] },
+    { nama: 'Sintesis', keyakinan: 'tinggi', label: 'cukup yakin', status: 'tidak perlu tindakan',
+      isi: ['Bambu layak untuk elemen non-kritis.'] },
+    { nama: 'Penyimpulan', keyakinan: 'tinggi', label: 'cukup yakin', status: 'tidak perlu tindakan',
+      isi: ['Bambu layak sebagai tulangan alternatif.'] }
   ],
   sumber: [{ judul: 'A <b>judul</b>', url: 'http://x', penulis: 'Ani', tahun: '2022' }]
 };
@@ -61,6 +65,12 @@ assert(html.includes('unduhTraceTeks'), 'tombol teks');
 assert(html.includes('unduhTraceGambar'), 'tombol gambar');
 assert(html.includes('1 sumber dipakai'), 'jumlah sumber');
 assert(!html.includes('<b>judul</b>'), 'HTML dari sumber harus di-escape');
+
+// 1b. kartu harus memuat hasil tiap tahap, bukan cuma label
+assert(html.includes('Klaim penting soal bambu'), 'isi ekstraksi tampil di kartu');
+assert(html.includes('Bambu layak sebagai tulangan alternatif'), 'isi penyimpulan tampil');
+assert(!html.includes('<script>jahat</script>'), 'isi tahap harus di-escape');
+assert(html.includes('&lt;script&gt;'), 'escape bekerja');
 
 // 2. tanpa ringkasan → tidak render apa pun (jawaban lama tetap aman)
 assert(konteks.traceHtml({ id: 'x' }) === '', 'tanpa ringkasan harus kosong');
