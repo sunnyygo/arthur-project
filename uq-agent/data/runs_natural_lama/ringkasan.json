@@ -1,0 +1,147 @@
+{
+  "ringkasan": {
+    "jumlah_pertanyaan": 10,
+    "pencarian_terarah": 10,
+    "pencarian_tak_terarah": 0,
+    "run_dapat_sumber": 10,
+    "total_paper_dipakai": 50,
+    "rata_skor_per_tahap": {
+      "pencarian": 0.6506,
+      "ekstraksi": 0.586,
+      "sintesis": 0.8294,
+      "penyimpulan": 0.9
+    }
+  },
+  "per_pertanyaan": [
+    {
+      "pertanyaan": "Pengaruh tulangan longitudinal bambu pada kolom",
+      "terarah": true,
+      "paper_dipakai": 3,
+      "arxiv": 0,
+      "crossref": 3,
+      "openalex": 0,
+      "gangguan": "openalex: HTTPStatusError: Client error '429 Too Many Requests' for url 'https://api.openalex.org/works?search=longitudinal+reinforcement+bamboo+column&per-page",
+      "pencarian": 0.5,
+      "ekstraksi": 0.58,
+      "sintesis": 0.8012,
+      "penyimpulan": 0.78
+    },
+    {
+      "pertanyaan": "Penurunan Pondasi Tiang Pancang Akibat Arsial Sentris",
+      "terarah": true,
+      "paper_dipakai": 8,
+      "arxiv": 4,
+      "crossref": 4,
+      "openalex": 0,
+      "gangguan": "openalex: HTTPStatusError: Client error '429 Too Many Requests' for url 'https://api.openalex.org/works?search=pile+foundation+driven+pile+settlement&per-page=1",
+      "pencarian": 0.98,
+      "ekstraksi": 0.58,
+      "sintesis": 0.8153,
+      "penyimpulan": 0.98
+    },
+    {
+      "pertanyaan": "Pengembangan Ronway Berdasarkan Metode Trend Projection dengan regresi",
+      "terarah": true,
+      "paper_dipakai": 1,
+      "arxiv": 1,
+      "crossref": 0,
+      "openalex": 0,
+      "gangguan": "openalex: HTTPStatusError: Client error '429 Too Many Requests' for url 'https://api.openalex.org/works?search=trend+projection+regression&per-page=12&select=ti",
+      "pencarian": 0.4857,
+      "ekstraksi": 0.6,
+      "sintesis": 0.7279,
+      "penyimpulan": 0.98
+    },
+    {
+      "pertanyaan": "Pengaruh Lembar kerja elektronik terhadap literasi matematika",
+      "terarah": true,
+      "paper_dipakai": 4,
+      "arxiv": 4,
+      "crossref": 0,
+      "openalex": 0,
+      "gangguan": "crossref: ReadTimeout: The read operation timed out; openalex: HTTPStatusError: Client error '429 Too Many Requests' for url 'https://api.openalex.org/works?search=mathematical+e-worksheet+mathematics+literacy&per",
+      "pencarian": 0.38,
+      "ekstraksi": 0.58,
+      "sintesis": 0.8278,
+      "penyimpulan": 0.98
+    },
+    {
+      "pertanyaan": "Pengaruh Pendekatan Open-Ended terhadap Kemampuan Representasi Matematis dan Mathematical Habits of Mind",
+      "terarah": true,
+      "paper_dipakai": 7,
+      "arxiv": 4,
+      "crossref": 3,
+      "openalex": 0,
+      "gangguan": "openalex: HTTPStatusError: Client error '429 Too Many Requests' for url 'https://api.openalex.org/works?search=representation+Open-Ended+open-ended+ability+skil",
+      "pencarian": 0.62,
+      "ekstraksi": 0.58,
+      "sintesis": 0.8125,
+      "penyimpulan": 0.98
+    },
+    {
+      "pertanyaan": "Pengembangan Bahan Ajar Berbasis Model Pembelajaran Reflekrif untuk kemampuan berpikir",
+      "terarah": true,
+      "paper_dipakai": 4,
+      "arxiv": 4,
+      "crossref": 0,
+      "openalex": 0,
+      "gangguan": "openalex: HTTPStatusError: Client error '429 Too Many Requests' for url 'https://api.openalex.org/works?search=learning+material+teaching+material+thinking+abil",
+      "pencarian": 0.38,
+      "ekstraksi": 0.58,
+      "sintesis": 0.9257,
+      "penyimpulan": 0.98
+    },
+    {
+      "pertanyaan": "Pengaruh Axial Depth of cut di proses slot milling",
+      "terarah": true,
+      "paper_dipakai": 6,
+      "arxiv": 4,
+      "crossref": 2,
+      "openalex": 0,
+      "gangguan": "openalex: HTTPStatusError: Client error '429 Too Many Requests' for url 'https://api.openalex.org/works?search=milling&per-page=12&select=title%2Cpublication_ye",
+      "pencarian": 0.5,
+      "ekstraksi": 0.6,
+      "sintesis": 0.8693,
+      "penyimpulan": 0.78
+    },
+    {
+      "pertanyaan": "Perlakuan Panas T6 pada Alumunium",
+      "terarah": true,
+      "paper_dipakai": 8,
+      "arxiv": 4,
+      "crossref": 0,
+      "openalex": 4,
+      "gangguan": "crossref: ReadTimeout: The read operation timed out",
+      "pencarian": 1.0,
+      "ekstraksi": 0.6,
+      "sintesis": 0.9433,
+      "penyimpulan": 0.78
+    },
+    {
+      "pertanyaan": "Penekanan pellet silika terhadap mikrostruktur plat panel keramik komposit",
+      "terarah": true,
+      "paper_dipakai": 5,
+      "arxiv": 1,
+      "crossref": 4,
+      "openalex": 0,
+      "gangguan": "openalex: HTTPStatusError: Client error '429 Too Many Requests' for url 'https://api.openalex.org/works?search=microstructure+composite+ceramic+pellet+silica+pa",
+      "pencarian": 0.68,
+      "ekstraksi": 0.58,
+      "sintesis": 0.7776,
+      "penyimpulan": 0.98
+    },
+    {
+      "pertanyaan": "Uji validasi venturi water jet ejektor sebagai alat vakum",
+      "terarah": true,
+      "paper_dipakai": 4,
+      "arxiv": 1,
+      "crossref": 3,
+      "openalex": 0,
+      "gangguan": "openalex: HTTPStatusError: Client error '429 Too Many Requests' for url 'https://api.openalex.org/works?search=validation+ejector+venturi+vacuum&per-page=12&sel",
+      "pencarian": 0.98,
+      "ekstraksi": 0.58,
+      "sintesis": 0.7935,
+      "penyimpulan": 0.78
+    }
+  ]
+}
