@@ -47,6 +47,78 @@ def test_gambar_membungkus_judul_panjang_tanpa_terpotong():
         assert kata in svg, kata
 
 
+def _trace_penuh() -> dict:
+    """Trace lengkap: tiap tahap punya keluaran nyata (JSON untuk pencarian/ekstraksi)."""
+    ekstraksi = [{"claim": "Kolom beton bertulang bambu cocok untuk perumahan biaya rendah.",
+                  "source_title": "Experimental study on bamboo-reinforced concrete columns",
+                  "quote": "bamboo-reinforced concrete columns can be used in low-cost housing"}]
+    return {"question": "Pengaruh tulangan longitudinal bambu pada kolom",
+            "model": "gemini-3.1-flash-lite", "duration_s": 72.4,
+            "steps": [
+                {"stage": "pencarian", "score": 0.9, "alert": "OK",
+                 "output": "```json\n" + json.dumps(
+                     [{"title": "Paper Bambu A", "authors": "Ani, Budi", "year": 2022,
+                       "url": "http://contoh/a"}]) + "\n```"},
+                {"stage": "ekstraksi", "score": 0.6, "alert": "PERLU DICEK",
+                 "output": "```json\n" + json.dumps(ekstraksi) + "\n```"},
+                {"stage": "sintesis", "score": 0.55, "alert": "PERLU DICEK",
+                 "output": "Bambu meningkatkan kapasitas beban kolom.\nKinerjanya bergantung perlakuan."},
+                {"stage": "penyimpulan", "score": 0.4, "alert": "PRIORITAS DICEK",
+                 "output": "Bambu layak sebagai alternatif tulangan pada elemen non-kritis."},
+            ]}
+
+
+def test_ringkasan_memuat_isi_setiap_tahap():
+    """Unduhan harus berisi hasil tiap tahap, bukan cuma label keyakinan."""
+    r = ringkas_trace(_trace_penuh())
+    isi = {t["nama"]: t["isi"] for t in r["tahap"]}
+    assert set(isi) == {"Pencarian sumber", "Ekstraksi informasi", "Sintesis", "Penyimpulan"}
+    assert any("Paper Bambu A" in b for b in isi["Pencarian sumber"])
+    assert any("perumahan biaya rendah" in b for b in isi["Ekstraksi informasi"])
+    assert any("kapasitas beban kolom" in b for b in isi["Sintesis"])
+    assert any("elemen non-kritis" in b for b in isi["Penyimpulan"])
+    # isi harus teks bersih, bukan JSON mentah
+    gabung = " ".join(b for v in isi.values() for b in v)
+    assert "```" not in gabung and "{" not in gabung and "claim" not in gabung
+
+
+def test_teks_memuat_isi_tiap_tahap():
+    teks = teks_trace(_trace_penuh())
+    assert "Paper Bambu A" in teks
+    assert "perumahan biaya rendah" in teks
+    assert "kapasitas beban kolom" in teks
+    assert "elemen non-kritis" in teks
+    assert "```" not in teks
+
+
+def test_gambar_memuat_isi_tiap_tahap():
+    svg = gambar_trace(_trace_penuh())
+    assert "Paper Bambu A" in svg
+    assert "perumahan biaya rendah" in svg
+    assert "kapasitas beban kolom" in svg
+    assert "```" not in svg
+
+
+def test_isi_kosong_tidak_menggagalkan_unduhan():
+    """Tahap tanpa keluaran tetap tampil dengan keterangan, bukan crash."""
+    trace = {"question": "q", "steps": [{"stage": "sintesis", "score": 0.9, "output": ""}]}
+    r = ringkas_trace(trace)
+    assert r["tahap"][0]["isi"] == []
+    assert "(tidak ada keluaran" in teks_trace(trace)
+
+
+def test_gambar_isi_bernomor_pakai_indent_menggantung():
+    """Baris lanjutan item bernomor harus sejajar isinya, bukan menempel di nomor."""
+    ekstraksi = [{"claim": "Kolom beton bertulang bambu cocok untuk perumahan berbiaya "
+                           "rendah di daerah pedesaan tropis", "source_title": "Paper X"}]
+    svg = gambar_trace({"question": "q",
+                        "steps": [{"stage": "ekstraksi", "output": json.dumps(ekstraksi),
+                                   "score": 0.9}]})
+    # baris pertama item ada di x=52, baris lanjutannya di x yang lebih dalam
+    assert '<text x="52"' in svg
+    assert '<text x="72"' in svg, svg
+
+
 def test_ringkas_trace_idempoten():
     """Ringkasan yang sudah jadi boleh diringkas ulang tanpa berubah.
 
@@ -97,7 +169,7 @@ def test_teks_tidak_memuat_json_mentah():
     assert "CONFIDENCE TRACE" in teks
     assert "Pengaruh tulangan longitudinal bambu pada kolom" in teks
     assert "Paper Bambu A" in teks
-    assert "http://contoh/a" in teks
+    assert "TAUTAN SUMBER" in teks and "http://contoh/a" in teks
     assert "kurang yakin" in teks
     # angka skor mentah tidak ditampilkan
     assert "0.4" not in teks and "0.55" not in teks
@@ -106,7 +178,8 @@ def test_teks_tidak_memuat_json_mentah():
 def test_teks_kosong_tetap_terbaca():
     teks = teks_trace({})
     assert "CONFIDENCE TRACE" in teks
-    assert "(tidak ada sumber terbaca" in teks
+    assert "(kosong)" in teks  # pertanyaan kosong tetap ditandai, bukan crash
+    assert "Keyakinan akhir" in teks
     assert "TIDAK DIKETAHUI" in teks.upper()
 
 
@@ -126,11 +199,18 @@ def test_gambar_aman_dari_karakter_khusus():
     assert "&amp;" in svg and "&lt;script&gt;" in svg
 
 
-def test_sumber_banyak_dipotong_dengan_penanda():
+def test_sumber_banyak_tampil_semua_tanpa_dipotong():
+    """Unduhan untuk laporan: jangan ada sumber yang disembunyikan."""
     langkah = [{"stage": "pencarian", "output": json.dumps(
         [{"title": f"Paper {i}", "year": 2020, "url": f"http://x/{i}"} for i in range(9)])},
         {"stage": "penyimpulan", "score": 0.8}]
     svg = gambar_trace({"question": "q", "steps": langkah})
-    assert "dan 3 sumber lain" in svg
-    assert "Paper 8" not in svg
+    teks = teks_trace({"question": "q", "steps": langkah})
+    for i in range(9):
+        assert f"Paper {i}" in svg, i
+        assert f"Paper {i}" in teks, i
+    assert "sumber lain" not in svg
+    # semua URL ikut tercatat di versi teks, dengan penanda nomor yang sama
+    for i in range(9):
+        assert f"{i + 1}. http://x/{i}" in teks
 

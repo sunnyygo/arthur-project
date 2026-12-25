@@ -5,6 +5,7 @@ berkas yang bisa langsung dibaca/ditempel ke laporan, bukan JSON mentah.
 """
 from __future__ import annotations
 
+import json
 import re
 from xml.sax.saxutils import escape
 
@@ -52,7 +53,6 @@ def _sumber_langkah(step: dict) -> list[dict]:
     raw = (blok.group(1) if blok else text).strip()
     if not (raw.startswith("[") or raw.startswith("{")):
         return []
-    import json
 
     try:
         data = json.loads(raw)
@@ -75,6 +75,67 @@ def _sumber_langkah(step: dict) -> list[dict]:
         hasil.append({"judul": str(judul), "url": str(item.get("url") or item.get("URL") or ""),
                       "penulis": str(penulis), "tahun": str(item.get("year") or item.get("Year") or "")})
     return hasil
+
+
+def _json_langkah(step: dict):
+    """Keluaran langkah yang berbentuk JSON (pencarian/ekstraksi), atau None."""
+    text = step.get("output") or ""
+    if not isinstance(text, str):
+        return None
+    blok = re.search(r"```(?:json)?\s*([\s\S]*?)```", text)
+    raw = (blok.group(1) if blok else text).strip()
+    if not (raw.startswith("[") or raw.startswith("{")):
+        return None
+    try:
+        return json.loads(raw)
+    except (TypeError, ValueError):
+        return None
+
+
+def _isi_langkah(step: dict) -> list[str]:
+    """Hasil nyata sebuah tahap sebagai baris teks (bukan JSON mentah).
+
+    Pencarian  -> "1. Judul (penulis, tahun)".
+    Ekstraksi  -> "1. klaim — sumber".
+    Sintesis & penyimpulan -> paragraf jawaban apa adanya.
+    """
+    stage = step.get("stage")
+    data = _json_langkah(step)
+
+    if stage == "pencarian":
+        if isinstance(data, dict):
+            data = [data]
+        if isinstance(data, list):
+            baris = []
+            for i, item in enumerate((x for x in data if isinstance(x, dict)), start=1):
+                judul = item.get("title") or item.get("Title")
+                if not judul:
+                    continue
+                penulis = item.get("authors") or item.get("Authors") or ""
+                if isinstance(penulis, list):
+                    penulis = ", ".join(str(a) for a in penulis)
+                kepala = " — ".join(
+                    x for x in (str(penulis), str(item.get("year") or "")) if x)
+                baris.append(f"{i}. {judul}" + (f" ({kepala})" if kepala else ""))
+            return baris
+
+    if stage == "ekstraksi":
+        if isinstance(data, dict):
+            data = [data]
+        if isinstance(data, list):
+            baris = []
+            for i, item in enumerate((x for x in data if isinstance(x, dict)), start=1):
+                klaim = item.get("claim") or item.get("finding") or ""
+                sumber = item.get("source_title") or item.get("title") or ""
+                teks = str(klaim).strip()
+                if sumber:
+                    teks = f"{teks} — {sumber}".strip(" —")
+                if teks:
+                    baris.append(f"{i}. {teks}")
+            return baris
+
+    teks = str(step.get("output") or "")
+    return [" ".join(x.split()) for x in teks.splitlines() if x.strip()]
 
 
 def ringkas_trace(trace: dict, publik: bool = False) -> dict:
@@ -102,6 +163,8 @@ def ringkas_trace(trace: dict, publik: bool = False) -> dict:
             "keyakinan": tingkat,
             "label": CONFIDENCE_TEXT[tingkat][0],
             "status": ALERT_TEXT.get(alert, alert or "-"),
+            # hasil nyata tahap ini: sumber / klaim / sintesis / kesimpulan
+            "isi": _isi_langkah(step),
         })
 
     akhir = next((t for t in reversed(tahap) if t["nama"] == STAGE_NAMES["penyimpulan"]), None)
@@ -128,10 +191,14 @@ def ringkas_trace(trace: dict, publik: bool = False) -> dict:
 
 
 def teks_trace(trace: dict) -> str:
-    """Versi teks polos (untuk .txt / salin-tempel ke laporan)."""
+    """Versi teks polos (untuk .txt / salin-tempel ke laporan).
+
+    Memuat hasil nyata tiap tahap: sumber yang ditemukan, klaim yang diekstrak,
+    sintesis, dan kesimpulan — bukan hanya label keyakinan.
+    """
     r = ringkas_trace(trace)
     baris = [
-        "CONFIDENCE TRACE — RINGKASAN",
+        "CONFIDENCE TRACE — HASIL TIAP TAHAP",
         "=" * 46,
         "",
         f"Pertanyaan : {r['pertanyaan'] or '(kosong)'}",
@@ -141,23 +208,27 @@ def teks_trace(trace: dict) -> str:
         baris.append(f"Model      : {r['model']}")
     if r["durasi_detik"] is not None:
         baris.append(f"Durasi     : {r['durasi_detik']:.1f} detik")
-    baris += ["", f"Keyakinan akhir: {r['keyakinan_akhir'].upper()}", "", "RINCIAN PER TAHAP"]
+    baris += ["", f"Keyakinan akhir: {r['keyakinan_akhir'].upper()}"]
 
     for i, t in enumerate(r["tahap"], start=1):
-        baris.append(f"  {i}. {t['nama']}")
-        baris.append(f"     keyakinan : {t['label']}")
-        baris.append(f"     status    : {t['status']}")
+        baris += ["", "-" * 46, f"TAHAP {i} — {t['nama']}",
+                  f"  keyakinan : {t['label']}",
+                  f"  status    : {t['status']}"]
+        if not t["isi"]:
+            baris.append("  hasil     : (tidak ada keluaran pada tahap ini)")
+            continue
+        baris.append("  hasil     :")
+        for b in t["isi"]:
+            baris.append(f"    {b}")
 
-    baris += ["", f"SUMBER DIPAKAI ({len(r['sumber'])})"]
-    if not r["sumber"]:
-        baris.append("  (tidak ada sumber terbaca dari tahap pencarian)")
-    for i, s in enumerate(r["sumber"], start=1):
-        kepala = " — ".join(x for x in (s["penulis"], s["tahun"]) if x)
-        baris.append(f"  {i}. {s['judul']}")
-        if kepala:
-            baris.append(f"     {kepala}")
-        if s["url"]:
-            baris.append(f"     {s['url']}")
+    # Tautan sumber: pelengkap Tahap 1 (judul saja tidak cukup untuk menelusuri).
+    if r["sumber"]:
+        baris += ["", f"TAUTAN SUMBER ({len(r['sumber'])})"]
+        for i, s in enumerate(r["sumber"], start=1):
+            if s["url"]:
+                baris.append(f"  {i}. {s['url']}")
+            else:
+                baris.append(f"  {i}. (tautan tidak tercatat)")
 
     baris += [
         "",
@@ -193,45 +264,57 @@ def _bungkus(teks: str, maks: int) -> list[str]:
 def gambar_trace(trace: dict, width: int = 760) -> str:
     """Kartu ringkasan sebagai SVG — bisa dibuka di peramban lalu disimpan jadi PNG."""
     r = ringkas_trace(trace)
-    tinggi_baris = 30
     y = 96
     blok = []
 
     for i, t in enumerate(r["tahap"], start=1):
         teks, warna = CONFIDENCE_TEXT[t["keyakinan"]]
         blok.append(f'<circle cx="34" cy="{y - 4}" r="4" fill="{warna}"/>')
-        blok.append(f'<text x="52" y="{y}" font-size="13" fill="#0f172a">'
+        blok.append(f'<text x="52" y="{y}" font-size="13" font-weight="600" fill="#0f172a">'
                     f'{escape(t["nama"])}</text>')
         blok.append(f'<text x="{width - 34}" y="{y}" font-size="12" fill="{warna}" '
                     f'text-anchor="end">{escape(teks)} · {escape(t["status"])}</text>')
-        blok.append(f'<line x1="30" y1="{y + 11}" x2="{width - 30}" y2="{y + 11}" '
+        y += 20
+
+        # Hasil nyata tahap ini (dibungkus penuh, tidak dipotong).
+        if not t["isi"]:
+            blok.append(f'<text x="52" y="{y}" font-size="11" fill="#94a3b8">'
+                        f'(tidak ada keluaran pada tahap ini)</text>')
+            y += 17
+        else:
+            for b in t["isi"]:
+                # Indent menggantung hanya untuk item bernomor ("1. …");
+                # paragraf biasa tetap rata kiri.
+                bernomor = bool(re.match(r"^\d{1,2}\.\s", b))
+                awal, sisa = (b[:4], b[4:]) if bernomor else ("", b)
+                for j, bagian in enumerate(_bungkus(sisa, 86 if bernomor else 88)):
+                    x = 72 if (bernomor and j > 0) else 52
+                    isi_baris = f"{awal}{bagian}" if j == 0 else bagian
+                    blok.append(f'<text x="{x}" y="{y}" font-size="11" fill="#334155">'
+                                f'{escape(isi_baris)}</text>')
+                    y += 16
+
+        blok.append(f'<line x1="30" y1="{y + 4}" x2="{width - 30}" y2="{y + 4}" '
                     f'stroke="#e2e8f0"/>')
-        y += tinggi_baris
+        y += 20
 
     y += 18
-    blok.append(f'<text x="30" y="{y}" font-size="12" font-weight="600" fill="#334155">'
-                f'SUMBER DIPAKAI ({len(r["sumber"])})</text>')
-    y += 22
-    for i, s in enumerate(r["sumber"][:6], start=1):
-        # Judul dibungkus penuh: gambar unduhan untuk lampiran laporan, jadi jangan dipotong.
-        for j, bagian in enumerate(_bungkus(s["judul"], 84)):
-            awalan = f"{i}. " if j == 0 else "    "
-            blok.append(f'<text x="30" y="{y}" font-size="12" fill="#0f172a">'
-                        f'{escape(awalan)}{escape(bagian)}</text>')
-            y += 17
-        kepala = " — ".join(x for x in (s["penulis"], s["tahun"]) if x)
-        if kepala:
-            blok.append(f'<text x="44" y="{y}" font-size="11" fill="#64748b">'
-                        f'{escape(_potong(kepala, 96))}</text>')
-            y += 17
-    if not r["sumber"]:
-        blok.append(f'<text x="30" y="{y}" font-size="12" fill="#64748b">'
-                    f'(tidak ada sumber terbaca)</text>')
-        y += 17
-    elif len(r["sumber"]) > 6:
-        blok.append(f'<text x="30" y="{y}" font-size="11" fill="#64748b">'
-                    f'dan {len(r["sumber"]) - 6} sumber lain</text>')
-        y += 17
+    if r["sumber"]:
+        blok.append(f'<text x="30" y="{y}" font-size="12" font-weight="600" fill="#334155">'
+                    f'TAUTAN SUMBER ({len(r["sumber"])})</text>')
+        y += 20
+        for i, s in enumerate(r["sumber"], start=1):
+            if not s["url"]:
+                continue
+            # URL utuh: gambar untuk lampiran laporan, jadi jangan dipotong.
+            for bagian in _bungkus(f"{i}. {s['url']}", 92):
+                blok.append(f'<text x="30" y="{y}" font-size="11" fill="#475569">'
+                            f'{escape(bagian)}</text>')
+                y += 16
+        if not any(s["url"] for s in r["sumber"]):
+            blok.append(f'<text x="30" y="{y}" font-size="11" fill="#64748b">'
+                        f'(tautan tidak tercatat)</text>')
+            y += 16
 
     y += 14
     teks_akhir, warna_akhir = CONFIDENCE_TEXT[r["tingkat_akhir"]]
