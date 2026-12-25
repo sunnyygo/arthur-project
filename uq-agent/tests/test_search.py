@@ -643,6 +643,60 @@ class TestKamusLintasDomain:
 
 
 # ------------------------------------- Lapis 2: perluasan istilah oleh model
+class TestQueryBahasaInggrisUntukPenyedia:
+    """Crossref & OpenAlex harus menerima istilah Inggris, bukan teks Indonesia mentah.
+
+    Dulu keduanya dikirimi pertanyaan Indonesia apa adanya sehingga selalu 0 hasil
+    (Crossref tidak mengindeks teks Indonesia), padahal justru Crossref yang memuat
+    paper teknik sipil. arXiv punya `all:"..."`, Crossref/OpenAlex cukup teks biasa.
+    """
+
+    def test_istilah_inggris_dipakai_untuk_crossref_dan_openalex(self, monkeypatch):
+        import app.search as s
+        dipanggil = {}
+
+        def fake(name):
+            def fn(q, n):
+                dipanggil[name] = q
+                return []
+            return fn
+
+        monkeypatch.setattr(s, "search_arxiv", fake("arxiv"))
+        monkeypatch.setattr(s, "search_crossref", fake("crossref"))
+        monkeypatch.setattr(s, "search_openalex", fake("openalex"))
+        s.search_literature("Pengaruh tulangan longitudinal bambu pada kolom")
+
+        for name in ("crossref", "openalex"):
+            q = dipanggil[name]
+            assert "Pengaruh" not in q, f"{name} masih dikirimi teks Indonesia: {q!r}"
+            assert "bamboo" in q.lower(), f"{name} tidak memakai istilah Inggris: {q!r}"
+
+    def test_query_penyedia_inggris_deterministik(self):
+        from app.search import english_query_text
+        q = "Pengaruh tulangan longitudinal bambu pada kolom"
+        hasil = english_query_text(q)
+        assert hasil == english_query_text(q)
+        assert "bamboo" in hasil and "reinforcement" in hasil
+
+    def test_query_penyedia_inggris_tanpa_kata_indonesia(self):
+        """Kata Indonesia di query Crossref/OpenAlex cuma menambah derau pencarian."""
+        from app.search import english_query_text
+        hasil = english_query_text("Pengaruh tulangan longitudinal bambu pada kolom")
+        kata = hasil.lower().split()
+        for buang in ("bambu", "kolom", "tulangan", "pengaruh"):
+            assert buang not in kata, f"kata Indonesia {buang!r} masih ikut: {hasil!r}"
+        # istilah yang lebih panjang menyerap yang pendek: "longitudinal reinforcement"
+        # sudah mengandung "reinforcement", jadi tidak perlu diulang
+        assert kata.count("reinforcement") == 1, hasil
+
+    def test_query_penyedia_inggris_pakai_hasil_perluasan_bila_kamus_kosong(self):
+        from app.search import english_query_text
+        hasil = english_query_text("Bagaimana pengaruh meditasi terhadap kualitas tidur lansia?",
+                                   expander=lambda _t: ["meditation", "sleep quality elderly"])
+        assert "meditation" in hasil and "sleep quality" in hasil
+
+
+# ------------------------------------- Lapis 2: perluasan istilah oleh model
 class TestPerluasanIstilahModel:
     """Kamus hanya menjangkau domain yang didaftarkan. Untuk pertanyaan di luar kamus,
     model diminta menerjemahkan pertanyaan menjadi istilah Inggris (satu panggilan,

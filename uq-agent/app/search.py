@@ -445,6 +445,35 @@ def arxiv_query(query: str, expander: Any = None) -> str:
     return query
 
 
+def english_query_text(query: str, expander: Any = None) -> str:
+    """Teks query bahasa Inggris untuk Crossref & OpenAlex.
+
+    Crossref dan OpenAlex tidak mengindeks judul berbahasa Indonesia, jadi mengirim
+    pertanyaan apa adanya selalu berakhir 0 hasil (dulu inilah sebabnya Crossref selalu
+    kosong). Fungsinya mengumpulkan istilah Inggris dari kamus (atau hasil perluasan
+    model bila kamus tidak mengenali pertanyaan) lalu menyusunnya menjadi teks biasa.
+    Diurutkan supaya query deterministik dan run dapat diulang.
+    """
+    terms = query_terms(query, expander=expander)
+    # Buang istilah berbahasa Indonesia: Crossref/OpenAlex tak mengindeksnya, jadi
+    # kata seperti "bambu"/"kolom" hanya menambah derau dan menurunkan presisi.
+    indo = set(TOPIC_TERMS)
+    for pair in TOPIC_TERMS.values():
+        indo.update(pair["id"])
+    inggris = {t for t in terms if t not in indo and all(ord(c) < 128 for c in t)}
+    # Istilah pendek yang sudah tercakup istilah lebih panjang dibuang
+    # ("reinforcement" vs "longitudinal reinforcement") supaya tidak diulang.
+    ringkas = sorted(
+        (t for t in inggris
+         if not any(t != lain and re.search(r"\b" + re.escape(t) + r"\b", lain)
+                    for lain in inggris)),
+        key=lambda t: (-len(t), t),
+    )
+    if not ringkas:
+        return (query or "").strip()
+    return " ".join(ringkas[:6])
+
+
 EXPANDER_PROMPT = (
     "Kamu penerjemah istilah untuk pencarian literatur akademik. "
     "Ubah pertanyaan riset berikut menjadi 2-3 istilah pencarian BAHASA INGGRIS "
@@ -668,10 +697,12 @@ def search_literature(query: str, max_per_provider: int = 4, pause: float = 0.0,
                               "terms": sorted(terms_awal), "filter_disabled": False,
                               "unguided_search": False}
     english = arxiv_query(query, expander=expander)
+    # Crossref & OpenAlex tidak mengenali teks Indonesia -> pakai istilah Inggris.
+    teks_inggris = english_query_text(query, expander=expander)
     for position, (name, fn, query_text) in enumerate((
         ("arxiv", search_arxiv, english),
-        ("crossref", search_crossref, query),
-        ("openalex", search_openalex, query),
+        ("crossref", search_crossref, teks_inggris),
+        ("openalex", search_openalex, teks_inggris),
     )):
         if pause and position:
             time.sleep(pause)
