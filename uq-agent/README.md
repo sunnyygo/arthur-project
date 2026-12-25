@@ -90,8 +90,18 @@ Aturan yang dibekukan (tulis di Subbab 3.6/4.2.1):
 - Kamus ini **wajib ikut dibekukan** bersama parameter lain sebelum eksekusi 20 pertanyaan.
 
 ## Jalankan di VS Code (Windows / macOS / Linux)
-1. Install **Python 3.11+**, **Node.js 18+** (untuk uji UI), dan VS Code.
-2. Ekstrak ZIP, lalu buka folder **`uq-agent`** di VS Code (`File → Open Folder`).
+1. Install **Python 3.11+** dan VS Code.
+2. Ambil kode dari GitHub:
+   ```bash
+   git clone https://github.com/sunnyygo/arthur-project.git
+   ```
+   Lalu buka folder **`arthur-project/uq-agent`** di VS Code (`File → Open Folder`).
+   Untuk memperbarui kode di kemudian hari, cukup:
+   ```bash
+   git pull
+   ```
+   Hasil uji yang sudah tersimpan (`data/runs/`, `data/runs_natural/`, `data/laporan/`)
+   ikut ter-commit, jadi ikut terbarui tanpa perlu dijalankan ulang.
 3. Buka terminal VS Code (`Terminal → New Terminal`), buat virtual environment:
 
    **Windows PowerShell:**
@@ -150,6 +160,28 @@ python scripts/ringkas_natural.py
 
 Keluaran `data/runs_natural/tabel.md` (siap salin ke Word) dan `ringkasan.json`
 (semua angka, untuk diperiksa ulang).
+
+## Lembar label (BENAR/SALAH) untuk analisis
+
+Analisis `analisis_final.py` butuh kolom `label` berisi BENAR/SALAH. Skrip
+`label_kerja.py` membuat lembar itu, **tanpa** menampilkan skor (supaya penilaian
+tidak terpengaruh angka sistem).
+
+```bash
+# dataset penelitian Q01-Q20 (default)
+python scripts/label_kerja.py
+
+# uji natural QN01-QN10
+python scripts/label_kerja.py --out data/runs_natural --csv data/label_kerja_natural.csv
+```
+
+Buka CSV di Excel, isi kolom `label`, simpan, lalu:
+
+```bash
+python scripts/analisis_final.py --labels data/label_kerja_natural.csv
+```
+
+Kolom `kode` sudah otomatis memetakan trace ke `Q01`–`Q20` atau `QN01`–`QN10`.
 
 ## Eksekusi 20 pertanyaan (Tabel 4.9)
 1. Buka `/penelitian`, jalankan Q01–Q20 satu kali (daftar di `data/questions.json`).

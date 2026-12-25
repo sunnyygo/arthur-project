@@ -37,19 +37,40 @@ def _sumber(teks: str) -> list[dict]:
     return data if isinstance(data, list) else [data]
 
 
-def main() -> int:
-    import json as _json
-    pertanyaan = _json.loads((BASE_DIR / "data" / "questions.json").read_text(encoding="utf-8"))
-    # peta pertanyaan -> kode Q01..Q20, dicocokkan lewat scenario_id
-    kode_peta: dict[str, str] = {}
+def main(argv: list[str] | None = None) -> int:
+    import argparse
     import hashlib
-    for q in pertanyaan:
-        sid = hashlib.sha256(q["question"].strip().encode("utf-8")).hexdigest()[:16]
-        kode_peta[sid] = q["id"]
+    import json as _json
 
-    traces = collect_rows(RUNS_DIR)
+    p = argparse.ArgumentParser(
+        description="Buat lembar pelabelan versi ramah-peneliti (1 baris = 1 langkah).",
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--out", default=str(RUNS_DIR),
+                   help="folder trace (default data/runs = dataset penelitian)")
+    p.add_argument("--csv", default=str(OUT),
+                   help="berkas CSV keluaran (default data/label_kerja.csv)")
+    args = p.parse_args(argv)
+
+    folder = Path(args.out)
+    keluar = Path(args.csv)
+
+    # peta pertanyaan -> kode (Q01..Q20 penelitian, QN## uji natural), lewat scenario_id
+    kode_peta: dict[str, str] = {}
+    for nama_berkas in ("questions.json", "questions_natural.json"):
+        path = BASE_DIR / "data" / nama_berkas
+        if not path.is_file():
+            continue
+        try:
+            daftar = _json.loads(path.read_text(encoding="utf-8"))
+        except ValueError:
+            continue
+        for q in daftar:
+            sid = hashlib.sha256(q["question"].strip().encode("utf-8")).hexdigest()[:16]
+            kode_peta[sid] = q["id"]
+
+    traces = collect_rows(folder)
     if not traces:
-        print(f"Tidak ada trace di {RUNS_DIR}", file=sys.stderr)
+        print(f"Tidak ada trace di {folder}", file=sys.stderr)
         return 1
     nomor = 0
     baris = []
@@ -74,12 +95,12 @@ def main() -> int:
                 "judul_sumber": judul, "url_sumber": url,
                 "catatan": "", "label": "",
             })
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    with OUT.open("w", encoding="utf-8-sig", newline="") as fh:
+    keluar.parent.mkdir(parents=True, exist_ok=True)
+    with keluar.open("w", encoding="utf-8-sig", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=KOLOM)
         w.writeheader()
         w.writerows(baris)
-    print(f"Lembar kerja: {OUT}  ({len(baris)} langkah)")
+    print(f"Lembar kerja: {keluar}  ({len(baris)} langkah)")
     print("Buka di Excel, isi kolom `label` (BENAR/SALAH). Kolom skor sengaja tidak ada.")
     return 0
 
